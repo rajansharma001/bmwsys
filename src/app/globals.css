@@ -1695,6 +1695,43 @@ textarea {
   -webkit-overflow-scrolling: touch;
 }
 
+/* Bulk Excel Copy-Paste Editable Spreadsheet Table */
+.bulk-grid-table th {
+  padding: 9px 8px;
+  font-size: 11px;
+}
+
+.bulk-grid-table td {
+  padding: 6px 6px;
+}
+
+.bulk-cell-input,
+.bulk-cell-select {
+  width: 100%;
+  min-height: 34px;
+  padding: 5px 8px;
+  font-size: 13px;
+  border: 1px solid var(--border-input);
+  border-radius: 7px;
+  background: #ffffff;
+  color: var(--text-primary);
+  outline: none;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.bulk-cell-input:focus,
+.bulk-cell-select:focus {
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 2.5px rgba(26, 99, 224, 0.14);
+}
+
+.bulk-cell-select:disabled,
+.bulk-cell-input:disabled {
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
 /* ==================== RESPONSIVE ==================== */
 @media (max-width: 1180px) {
   .kpi-grid {

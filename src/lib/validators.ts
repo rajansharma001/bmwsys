@@ -59,6 +59,14 @@ export const ticketInputSchema = z.object({
   remarks: z.string().trim().max(400).optional().default(""),
 });
 
+export const bulkTicketsInputSchema = z.object({
+  tickets: z
+    .array(ticketInputSchema)
+    .min(1, "Add at least one ticket row to save.")
+    .max(200, "Maximum 200 tickets can be imported per batch."),
+  saveNewLocations: z.boolean().optional().default(true),
+});
+
 export const recordPaymentSchema = z.object({
   amount: z.number().finite().positive("Payment amount must be greater than 0."),
   paymentMethod: z.enum(["Cash", "Bank Transfer", "QR Payment", "eSewa"]),

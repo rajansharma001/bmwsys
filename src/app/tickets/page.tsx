@@ -9,6 +9,7 @@ import {
   Download,
   Edit3,
   Eye,
+  FileSpreadsheet,
   List,
   MapPin,
   MapPinPlus,
@@ -23,6 +24,7 @@ import {
 } from "lucide-react";
 import { useStore } from "@/context/StoreContext";
 import TicketForm from "@/components/TicketForm";
+import BulkTicketEntry from "@/components/BulkTicketEntry";
 import ReceiptModal from "@/components/ReceiptModal";
 import StaffSelect from "@/components/StaffSelect";
 import { exportToCSV, formatDDMMYYYY, formatNPR } from "@/lib/format";
@@ -33,13 +35,18 @@ function getInitialQueryParam(): string {
   return new URLSearchParams(window.location.search).get("q") ?? "";
 }
 
-type TicketsTab = "entry" | "list" | "locations" | "staff";
+type TicketsTab = "entry" | "bulk" | "list" | "locations" | "staff";
 
 function getInitialTabParam(): TicketsTab {
   if (typeof window === "undefined") return "entry";
   const params = new URLSearchParams(window.location.search);
   const tabParam = params.get("tab");
-  if (tabParam === "locations" || tabParam === "staff" || tabParam === "list") {
+  if (
+    tabParam === "bulk" ||
+    tabParam === "locations" ||
+    tabParam === "staff" ||
+    tabParam === "list"
+  ) {
     return tabParam;
   }
   return params.get("q") ? "list" : "entry";
@@ -277,6 +284,19 @@ export default function TicketsPage() {
               <button
                 type="button"
                 role="tab"
+                aria-selected={activeTab === "bulk"}
+                className={`tab-btn ${activeTab === "bulk" ? "active" : ""}`}
+                onClick={() => {
+                  setEditingTicket(null);
+                  setActiveTab("bulk");
+                }}
+              >
+                <FileSpreadsheet size={15} />
+                Bulk Excel Paste
+              </button>
+              <button
+                type="button"
+                role="tab"
                 aria-selected={activeTab === "list"}
                 className={`tab-btn ${activeTab === "list" ? "active" : ""}`}
                 onClick={() => setActiveTab("list")}
@@ -361,6 +381,15 @@ export default function TicketsPage() {
             />
           </div>
         </section>
+      )}
+
+      {/* TAB 1B: BULK EXCEL COPY-PASTE ENTRY */}
+      {activeTab === "bulk" && (
+        <BulkTicketEntry
+          onImportSuccess={() => {
+            setActiveTab("list");
+          }}
+        />
       )}
 
       {/* TAB 2: TICKET LIST & BOOKING HISTORY */}

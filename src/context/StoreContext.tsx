@@ -186,6 +186,10 @@ interface StoreContextValue {
   addLocation: (input: AddLocationInput) => Promise<boolean>;
   deleteLocation: (id: string) => Promise<boolean>;
   addTicket: (input: AddTicketInput) => Promise<Ticket | null>;
+  addTicketsBulk: (
+    tickets: AddTicketInput[],
+    saveNewLocations?: boolean
+  ) => Promise<number>;
   updateTicket: (id: string, input: AddTicketInput) => Promise<boolean>;
   deleteTicket: (id: string) => Promise<boolean>;
   recordTicketPayment: (ticketId: string, payment: RecordPaymentInput) => Promise<boolean>;
@@ -693,6 +697,39 @@ export function StoreProvider({
     [pushToast, refreshData]
   );
 
+  const addTicketsBulk = useCallback(
+    async (
+      tickets: AddTicketInput[],
+      saveNewLocations = true
+    ): Promise<number> => {
+      setIsSaving(true);
+      const res = await apiRequest<{ count: number; tickets: Ticket[] }>(
+        "/api/tickets/bulk",
+        {
+          method: "POST",
+          body: JSON.stringify({ tickets, saveNewLocations }),
+        }
+      );
+      setIsSaving(false);
+      if (!res.ok) {
+        pushToast({
+          type: "error",
+          title: "Bulk import failed",
+          description: res.error,
+        });
+        return 0;
+      }
+      await refreshData();
+      pushToast({
+        type: "success",
+        title: `${res.data.count} ticket${res.data.count === 1 ? "" : "s"} imported`,
+        description: "All Cash, Bank/eSewa, Payment, and Daily Cash ledgers updated.",
+      });
+      return res.data.count;
+    },
+    [pushToast, refreshData]
+  );
+
   const updateTicket = useCallback(
     async (id: string, input: AddTicketInput): Promise<boolean> => {
       setIsSaving(true);
@@ -1049,6 +1086,7 @@ export function StoreProvider({
       addLocation,
       deleteLocation,
       addTicket,
+      addTicketsBulk,
       updateTicket,
       deleteTicket,
       recordTicketPayment,
@@ -1094,6 +1132,7 @@ export function StoreProvider({
       addLocation,
       deleteLocation,
       addTicket,
+      addTicketsBulk,
       updateTicket,
       deleteTicket,
       recordTicketPayment,

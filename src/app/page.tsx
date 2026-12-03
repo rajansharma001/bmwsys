@@ -245,9 +245,14 @@ export default function DashboardPage() {
                   </p>
                 </div>
               </div>
-              <Link href="/tickets" className="btn btn-ghost btn-sm" style={{ color: "var(--brand-primary)" }}>
-                Full Ticket Desk <ArrowRight size={14} />
-              </Link>
+              <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                <Link href="/tickets?tab=bulk" className="btn btn-secondary btn-xs">
+                  Bulk Excel Paste
+                </Link>
+                <Link href="/tickets" className="btn btn-ghost btn-sm" style={{ color: "var(--brand-primary)" }}>
+                  Full Ticket Desk <ArrowRight size={14} />
+                </Link>
+              </div>
             </div>
             <div className="card-body">
               <TicketForm compact />
