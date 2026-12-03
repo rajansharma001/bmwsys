@@ -1732,6 +1732,67 @@ textarea {
   cursor: not-allowed;
 }
 
+/* Excel Format Sample Preview */
+.excel-sample-box {
+  background: linear-gradient(135deg, #f4f8ff 0%, #f8fafd 100%);
+  border: 1px solid #cddffe;
+  border-radius: 13px;
+  padding: 14px 16px;
+}
+
+.excel-sample-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.excel-sample-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.excel-sample-table th,
+.excel-sample-table td {
+  padding: 6px 10px;
+  border: 1px solid var(--border-light);
+  text-align: left;
+}
+
+.excel-sample-table thead tr.excel-col-letters th {
+  background: #e6eefb;
+  color: var(--brand-navy);
+  text-align: center;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 4px 8px;
+}
+
+.excel-sample-table thead tr:nth-child(2) th {
+  background: #f5f8fd;
+  color: var(--text-primary);
+  font-weight: 700;
+  font-size: 11.5px;
+}
+
+.excel-sample-table .excel-row-num {
+  background: #eef3fb;
+  color: var(--text-secondary);
+  font-weight: 700;
+  text-align: center;
+  width: 42px;
+}
+
+.excel-sample-table tr.excel-rule-row td {
+  background: #fffbeb;
+  color: #824a05;
+  font-size: 11px;
+  font-weight: 600;
+}
+
 /* ==================== RESPONSIVE ==================== */
 @media (max-width: 1180px) {
   .kpi-grid {

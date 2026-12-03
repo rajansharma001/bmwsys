@@ -3,7 +3,10 @@
 import React, { useMemo, useState } from "react";
 import {
   AlertCircle,
+  BookOpen,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ClipboardPaste,
   Copy,
   Download,
@@ -260,6 +263,7 @@ export default function BulkTicketEntry({ onImportSuccess }: BulkTicketEntryProp
   const [rawPaste, setRawPaste] = useState("");
   const [rows, setRows] = useState<DraftRow[]>([]);
   const [saveNewLocations, setSaveNewLocations] = useState(true);
+  const [showSampleGuide, setShowSampleGuide] = useState(true);
   const [formError, setFormError] = useState<string | null>(null);
 
   const existingTicketNumbers = useMemo(
@@ -670,7 +674,80 @@ export default function BulkTicketEntry({ onImportSuccess }: BulkTicketEntryProp
   };
 
   const handleDownloadTemplate = () => {
-    exportToCSV("ticket-bulk-entry-template.csv", TEMPLATE_HEADERS, []);
+    exportToCSV("ticket-bulk-blank-template.csv", TEMPLATE_HEADERS, []);
+  };
+
+  // Dynamic sample rows using user's own saved locations/staff if available (zero hardcoded cities)
+  const sampleRows = useMemo(() => {
+    const d = defaults.dateOfBooking || selectedDate;
+    const dateCompact = d.replace(/-/g, "");
+    const loc1 = knownLocations[0] || "Departure City";
+    const loc2 = knownLocations[1] || "Destination City";
+    const staff1 = knownStaff[0] || "Staff Name";
+    const staff2 = knownStaff[1] || staff1;
+    return [
+      [
+        d,
+        `${dateCompact}01`,
+        "Sample Passenger 1",
+        loc1,
+        loc2,
+        4500,
+        "Paid",
+        4500,
+        "Cash",
+        staff1,
+        staff1,
+        "9800000001",
+        "Sample Passenger 1",
+        d,
+        "Full cash payment",
+      ],
+      [
+        d,
+        `${dateCompact}02`,
+        "Sample Passenger 2",
+        loc2,
+        loc1,
+        6000,
+        "Partially Paid",
+        3000,
+        "eSewa",
+        staff1,
+        staff2,
+        "9800000002",
+        "Sample Passenger 2",
+        d,
+        "Half paid via eSewa",
+      ],
+      [
+        d,
+        `${dateCompact}03`,
+        "Sample Passenger 3",
+        loc1,
+        loc2,
+        5200,
+        "Pending",
+        0,
+        "",
+        staff1,
+        "",
+        "9800000003",
+        "Sample Passenger 3",
+        "",
+        "Pay before boarding",
+      ],
+    ];
+  }, [defaults.dateOfBooking, selectedDate, knownLocations, knownStaff]);
+
+  const handleDownloadSampleExcel = () => {
+    exportToCSV("ticket-bulk-excel-sample.csv", TEMPLATE_HEADERS, sampleRows);
+    pushToast({
+      type: "success",
+      title: "Excel sample downloaded",
+      description:
+        "Open in Microsoft Excel or Google Sheets, replace sample rows with your tickets, copy, and paste here.",
+    });
   };
 
   // Validate every row live (including intra-batch duplicates & DB duplicates)
@@ -824,17 +901,25 @@ export default function BulkTicketEntry({ onImportSuccess }: BulkTicketEntryProp
           <div className="page-actions">
             <button
               type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => void handleCopyHeaders()}
+              id="download-excel-sample-btn"
+              className="btn btn-primary btn-sm"
+              onClick={handleDownloadSampleExcel}
             >
-              <Copy size={14} /> Copy Headers
+              <Download size={14} /> Excel Sample (.csv)
             </button>
             <button
               type="button"
               className="btn btn-secondary btn-sm"
               onClick={handleDownloadTemplate}
             >
-              <Download size={14} /> Excel Template (.csv)
+              <FileSpreadsheet size={14} /> Blank Template
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => void handleCopyHeaders()}
+            >
+              <Copy size={14} /> Copy Headers
             </button>
           </div>
         </div>
@@ -846,6 +931,122 @@ export default function BulkTicketEntry({ onImportSuccess }: BulkTicketEntryProp
               <span>{formError}</span>
             </div>
           )}
+
+          {/* EXCEL SAMPLE & FORMAT GUIDE (So staff never make formatting mistakes!) */}
+          <div className="excel-sample-box">
+            <div className="excel-sample-header">
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <BookOpen size={16} color="var(--brand-primary)" />
+                <span style={{ fontWeight: 800, fontSize: 13.5, color: "var(--brand-navy)" }}>
+                  Excel Format Sample Guide (Columns A–O)
+                </span>
+                <span className="badge badge-blue">Reference Only</span>
+              </div>
+              <button
+                type="button"
+                className="btn btn-ghost btn-xs"
+                aria-expanded={showSampleGuide}
+                onClick={() => setShowSampleGuide((v) => !v)}
+              >
+                {showSampleGuide ? (
+                  <>
+                    <ChevronUp size={14} /> Hide Sample
+                  </>
+                ) : (
+                  <>
+                    <ChevronDown size={14} /> Show Sample
+                  </>
+                )}
+              </button>
+            </div>
+
+            {showSampleGuide && (
+              <div style={{ marginTop: 10 }}>
+                <div className="table-wrap" style={{ borderRadius: 9, border: "1px solid var(--border-input)", background: "#ffffff" }}>
+                  <table className="excel-sample-table">
+                    <thead>
+                      <tr className="excel-col-letters">
+                        <th></th>
+                        {TEMPLATE_HEADERS.map((_, idx) => (
+                          <th key={idx}>{String.fromCharCode(65 + idx)}</th>
+                        ))}
+                      </tr>
+                      <tr>
+                        <th className="excel-row-num">1</th>
+                        {TEMPLATE_HEADERS.map((h) => {
+                          const req = [
+                            "Ticket Number",
+                            "Passenger Name",
+                            "From",
+                            "To",
+                            "Rate",
+                          ].includes(h);
+                          return (
+                            <th key={h}>
+                              {h}
+                              {req && <span className="field-req"> *</span>}
+                            </th>
+                          );
+                        })}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr className="excel-rule-row">
+                        <td className="excel-row-num">Rule</td>
+                        <td>YYYY-MM-DD or DD/MM/YYYY</td>
+                        <td>6–15 digits (unique)</td>
+                        <td>Full name</td>
+                        <td>Departure city</td>
+                        <td>Destination city</td>
+                        <td>Number &gt; 0</td>
+                        <td>Paid / Pending / Partially Paid / Refund</td>
+                        <td>Amount for Partial/Refund</td>
+                        <td>Cash / Bank Transfer / QR Payment / eSewa</td>
+                        <td>Staff name (no Admin)</td>
+                        <td>Staff name (blank if Pending)</td>
+                        <td>Optional phone</td>
+                        <td>Defaults to Passenger</td>
+                        <td>Defaults to Booking Date</td>
+                        <td>Seat / note</td>
+                      </tr>
+                      {sampleRows.map((sRow, rIdx) => (
+                        <tr key={rIdx}>
+                          <td className="excel-row-num">{rIdx + 2}</td>
+                          {sRow.map((cell, cIdx) => (
+                            <td
+                              key={cIdx}
+                              className={cIdx === 1 || cIdx === 5 || cIdx === 7 || cIdx === 11 ? "mono" : undefined}
+                            >
+                              {cell === "" ? <span style={{ color: "var(--text-muted)" }}>—</span> : String(cell)}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div
+                  style={{
+                    marginTop: 8,
+                    fontSize: 12,
+                    color: "var(--text-secondary)",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 10,
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <span>
+                    <strong>Quick Entry Tip:</strong> You can also paste just the 5 required columns (
+                    <code>Ticket Number</code>, <code>Passenger Name</code>, <code>From</code>,{" "}
+                    <code>To</code>, <code>Rate</code>) — everything else fills from{" "}
+                    <strong>Batch Defaults</strong> below.
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
 
           {/* Batch Defaults */}
           <div className="form-section">
