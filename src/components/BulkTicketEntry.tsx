@@ -21,7 +21,6 @@ import {
 import { AddTicketInput, useStore } from "@/context/StoreContext";
 import {
   createId,
-  exportToCSV,
   formatNPR,
   generateSuggestedTicketNumber,
 } from "@/lib/format";
@@ -41,6 +40,7 @@ const TEMPLATE_HEADERS = [
   "Payment Status",
   "Paid Amount",
   "Payment Method",
+  "Bank / eSewa",
   "Who Booked",
   "Who Received",
   "Contact Number",
@@ -383,6 +383,7 @@ export default function BulkTicketEntry({ onImportSuccess }: BulkTicketEntryProp
               "paymentStatus",
               "paidAmount",
               "paymentMethod",
+              "bankAccountName",
               "whoBooked",
               "whoReceivedPayment",
               "contactNumber",
@@ -399,6 +400,7 @@ export default function BulkTicketEntry({ onImportSuccess }: BulkTicketEntryProp
               "paymentStatus",
               "paidAmount",
               "paymentMethod",
+              "bankAccountName",
               "whoBooked",
               "whoReceivedPayment",
               "contactNumber",
@@ -673,11 +675,51 @@ export default function BulkTicketEntry({ onImportSuccess }: BulkTicketEntryProp
     }
   };
 
-  const handleDownloadTemplate = () => {
-    exportToCSV("ticket-bulk-blank-template.csv", TEMPLATE_HEADERS, []);
+  const downloadExcelWorkbook = async (mode: "sample" | "blank") => {
+    try {
+      const dateParam = encodeURIComponent(defaults.dateOfBooking || selectedDate);
+      const res = await fetch(
+        `/api/tickets/excel-template?mode=${mode}&date=${dateParam}`,
+        { method: "GET", credentials: "include" }
+      );
+      if (!res.ok) {
+        pushToast({
+          type: "error",
+          title: "Excel download failed",
+          description: "Please sign in again or retry.",
+        });
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download =
+        mode === "blank"
+          ? `ticket-entry-blank-${defaults.dateOfBooking || selectedDate}.xlsx`
+          : `ticket-entry-sample-with-dropdowns-${defaults.dateOfBooking || selectedDate}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      pushToast({
+        type: "success",
+        title:
+          mode === "sample"
+            ? "Excel Sample (.xlsx) downloaded"
+            : "Blank Excel (.xlsx) downloaded",
+        description:
+          "Includes built-in Excel dropdowns for Destinations, Staff, Payment Status, Payment Method, and Bank / eSewa.",
+      });
+    } catch {
+      pushToast({
+        type: "error",
+        title: "Network error downloading Excel file",
+      });
+    }
   };
 
-  // Dynamic sample rows using user's own saved locations/staff if available (zero hardcoded cities)
+  // Dynamic sample rows using user's own saved locations/staff/banks if available (zero hardcoded cities)
   const sampleRows = useMemo(() => {
     const d = defaults.dateOfBooking || selectedDate;
     const dateCompact = d.replace(/-/g, "");
@@ -685,6 +727,10 @@ export default function BulkTicketEntry({ onImportSuccess }: BulkTicketEntryProp
     const loc2 = knownLocations[1] || "Destination City";
     const staff1 = knownStaff[0] || "Staff Name";
     const staff2 = knownStaff[1] || staff1;
+    const esewaBank =
+      state.bankAccounts.find((b) => b.accountType === "eSewa")?.name ||
+      defaultBankAccount?.name ||
+      "Bank / eSewa";
     return [
       [
         d,
@@ -696,6 +742,7 @@ export default function BulkTicketEntry({ onImportSuccess }: BulkTicketEntryProp
         "Paid",
         4500,
         "Cash",
+        "",
         staff1,
         staff1,
         "9800000001",
@@ -713,6 +760,7 @@ export default function BulkTicketEntry({ onImportSuccess }: BulkTicketEntryProp
         "Partially Paid",
         3000,
         "eSewa",
+        esewaBank,
         staff1,
         staff2,
         "9800000002",
@@ -730,6 +778,7 @@ export default function BulkTicketEntry({ onImportSuccess }: BulkTicketEntryProp
         "Pending",
         0,
         "",
+        "",
         staff1,
         "",
         "9800000003",
@@ -738,17 +787,7 @@ export default function BulkTicketEntry({ onImportSuccess }: BulkTicketEntryProp
         "Pay before boarding",
       ],
     ];
-  }, [defaults.dateOfBooking, selectedDate, knownLocations, knownStaff]);
-
-  const handleDownloadSampleExcel = () => {
-    exportToCSV("ticket-bulk-excel-sample.csv", TEMPLATE_HEADERS, sampleRows);
-    pushToast({
-      type: "success",
-      title: "Excel sample downloaded",
-      description:
-        "Open in Microsoft Excel or Google Sheets, replace sample rows with your tickets, copy, and paste here.",
-    });
-  };
+  }, [defaults.dateOfBooking, selectedDate, knownLocations, knownStaff, state.bankAccounts, defaultBankAccount]);
 
   // Validate every row live (including intra-batch duplicates & DB duplicates)
   const rowValidations = useMemo(() => {
@@ -903,16 +942,16 @@ export default function BulkTicketEntry({ onImportSuccess }: BulkTicketEntryProp
               type="button"
               id="download-excel-sample-btn"
               className="btn btn-primary btn-sm"
-              onClick={handleDownloadSampleExcel}
+              onClick={() => void downloadExcelWorkbook("sample")}
             >
-              <Download size={14} /> Excel Sample (.csv)
+              <Download size={14} /> Excel Sample (.xlsx)
             </button>
             <button
               type="button"
               className="btn btn-secondary btn-sm"
-              onClick={handleDownloadTemplate}
+              onClick={() => void downloadExcelWorkbook("blank")}
             >
-              <FileSpreadsheet size={14} /> Blank Template
+              <FileSpreadsheet size={14} /> Blank Excel (.xlsx)
             </button>
             <button
               type="button"
@@ -935,12 +974,12 @@ export default function BulkTicketEntry({ onImportSuccess }: BulkTicketEntryProp
           {/* EXCEL SAMPLE & FORMAT GUIDE (So staff never make formatting mistakes!) */}
           <div className="excel-sample-box">
             <div className="excel-sample-header">
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                 <BookOpen size={16} color="var(--brand-primary)" />
                 <span style={{ fontWeight: 800, fontSize: 13.5, color: "var(--brand-navy)" }}>
-                  Excel Format Sample Guide (Columns A–O)
+                  Excel Format Sample Guide (Columns A–P)
                 </span>
-                <span className="badge badge-blue">Reference Only</span>
+                <span className="badge badge-green">Dropdowns Built Into .xlsx</span>
               </div>
               <button
                 type="button"
@@ -999,11 +1038,12 @@ export default function BulkTicketEntry({ onImportSuccess }: BulkTicketEntryProp
                         <td>Departure city</td>
                         <td>Destination city</td>
                         <td>Number &gt; 0</td>
-                        <td>Paid / Pending / Partially Paid / Refund</td>
+                        <td>Paid / Pending / Partially Paid / Refund (Dropdown)</td>
                         <td>Amount for Partial/Refund</td>
-                        <td>Cash / Bank Transfer / QR Payment / eSewa</td>
-                        <td>Staff name (no Admin)</td>
-                        <td>Staff name (blank if Pending)</td>
+                        <td>Cash / Bank Transfer / QR Payment / eSewa (Dropdown)</td>
+                        <td>Bank / eSewa Account (Dropdown)</td>
+                        <td>Staff name (Dropdown)</td>
+                        <td>Staff name (Dropdown)</td>
                         <td>Optional phone</td>
                         <td>Defaults to Passenger</td>
                         <td>Defaults to Booking Date</td>
@@ -1015,7 +1055,7 @@ export default function BulkTicketEntry({ onImportSuccess }: BulkTicketEntryProp
                           {sRow.map((cell, cIdx) => (
                             <td
                               key={cIdx}
-                              className={cIdx === 1 || cIdx === 5 || cIdx === 7 || cIdx === 11 ? "mono" : undefined}
+                              className={cIdx === 1 || cIdx === 5 || cIdx === 7 || cIdx === 12 ? "mono" : undefined}
                             >
                               {cell === "" ? <span style={{ color: "var(--text-muted)" }}>—</span> : String(cell)}
                             </td>
