@@ -1,59 +1,20 @@
-import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { AuthUser } from "@/types";
+import {
+  SESSION_COOKIE_NAME,
+  SESSION_MAX_AGE_SECONDS,
+  signSessionToken,
+  verifySessionToken,
+  type SessionPayload,
+} from "@/lib/jwt";
 
-export const SESSION_COOKIE_NAME = "bmwt_session";
-const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7; // 7 days
-
-function getJwtSecretBytes(): Uint8Array {
-  const secret = process.env.JWT_SECRET;
-  if (!secret || secret.length < 32) {
-    throw new Error("JWT_SECRET must be configured with at least 32 characters.");
-  }
-  return new TextEncoder().encode(secret);
-}
-
-export interface SessionPayload {
-  userId: string;
-  email: string;
-  name: string;
-  role: "Admin";
-}
-
-export async function signSessionToken(payload: SessionPayload): Promise<string> {
-  return new SignJWT({
-    email: payload.email,
-    name: payload.name,
-    role: payload.role,
-  })
-    .setProtectedHeader({ alg: "HS256" })
-    .setSubject(payload.userId)
-    .setIssuedAt()
-    .setExpirationTime(`${SESSION_MAX_AGE_SECONDS}s`)
-    .sign(getJwtSecretBytes());
-}
-
-export async function verifySessionToken(
-  token: string
-): Promise<AuthUser | null> {
-  try {
-    const { payload } = await jwtVerify(token, getJwtSecretBytes(), {
-      algorithms: ["HS256"],
-    });
-    if (!payload.sub || typeof payload.email !== "string") {
-      return null;
-    }
-    return {
-      id: payload.sub,
-      email: payload.email,
-      name: typeof payload.name === "string" ? payload.name : "Admin",
-      role: "Admin",
-    };
-  } catch {
-    return null;
-  }
-}
+export {
+  SESSION_COOKIE_NAME,
+  signSessionToken,
+  verifySessionToken,
+  type SessionPayload,
+};
 
 /**
  * Resolves the authenticated user strictly from the HttpOnly signed JWT cookie.

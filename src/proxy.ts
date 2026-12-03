@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth";
+import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/jwt";
 
 const PUBLIC_API_PATHS = ["/api/auth/login", "/api/auth/logout"];
 const MUTATION_METHODS = new Set(["POST", "PUT", "DELETE", "PATCH"]);
 
 function isSameOriginMutation(request: NextRequest): boolean {
   const origin = request.headers.get("origin");
-  if (!origin) return true; // Non-browser or same-origin navigation without Origin header
+  if (!origin) return true;
   try {
     const originHost = new URL(origin).host.toLowerCase();
     const requestHost = (
@@ -29,7 +29,9 @@ export async function proxy(request: NextRequest) {
   if (
     pathname.startsWith("/_next") ||
     pathname.startsWith("/images") ||
-    pathname === "/favicon.ico"
+    pathname === "/favicon.ico" ||
+    pathname === "/robots.txt" ||
+    pathname === "/sitemap.xml"
   ) {
     return NextResponse.next();
   }
@@ -93,5 +95,7 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+  matcher: [
+    "/((?!_next/static|_next/image|images|favicon.ico|robots.txt|sitemap.xml).*)",
+  ],
 };
