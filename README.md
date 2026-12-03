@@ -34,12 +34,10 @@ Update `.env.local`:
 ```env
 MONGODB_URI="mongodb+srv://<username>:<password>@<cluster>.mongodb.net/bmwt_tickets?retryWrites=true&w=majority&appName=BestMidWest"
 JWT_SECRET="replace-with-a-64-char-random-hex-secret"
-ADMIN_EMAIL="admin@bestmidwest.com.np"
-ADMIN_PASSWORD="YourStrongPassword@2026!"
-ADMIN_NAME="Admin"
 ```
 
 > Generate a secure `JWT_SECRET` with: `openssl rand -hex 32`
+> All user credentials (email + bcrypt password hashes) are stored exclusively in MongoDB (`bmwt_tickets.users`), never in environment variables or frontend code.
 
 ### 4. Run Locally
 Development mode:
