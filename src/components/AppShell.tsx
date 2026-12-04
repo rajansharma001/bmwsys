@@ -9,7 +9,8 @@ import {
   ArrowLeftRight,
   BarChart3,
   Bell,
-  Calendar,
+  BookOpen,
+  Building2,
   CheckCircle2,
   ChevronDown,
   CreditCard,
@@ -20,14 +21,18 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Moon,
   Plus,
   Search,
+  Sun,
   Ticket,
   Vault,
   X,
 } from "lucide-react";
 import { useStore } from "@/context/StoreContext";
-import { formatNPR, formatShortDate } from "@/lib/format";
+import { formatNPR } from "@/lib/format";
+import { formatBSDate } from "@/lib/nepaliDate";
+import DateInput from "@/components/DateInput";
 import LoginClient from "@/app/login/LoginClient";
 
 const NAV_ITEMS = [
@@ -42,7 +47,7 @@ const NAV_ITEMS = [
   },
   {
     href: "/transactions",
-    label: "Cash & Bank Ledger",
+    label: "Combined Ledger",
     icon: ArrowLeftRight,
     section: "Accounting",
   },
@@ -59,6 +64,7 @@ const NAV_ITEMS = [
     section: "Accounting",
   },
   { href: "/reports", label: "Reports & Backup", icon: BarChart3, section: "Insights" },
+  { href: "/guide", label: "How to Use", icon: BookOpen, section: "Insights" },
 ];
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
@@ -68,37 +74,74 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     state,
     user,
     isLoading,
+    isSaving,
     selectedDate,
     setSelectedDate,
+    calendarMode,
+    toggleCalendarMode,
+    formatDisplayDate,
     pendingTicketsCount,
     totalPendingReceivables,
     getDailyCashSummary,
     logout,
     changePassword,
+    updateCompanySettings,
     toasts,
     dismissToast,
     searchModalOpen,
     setSearchModalOpen,
+    confirmDialog,
+    resolveConfirm,
   } = useStore();
 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
-  const [largeText, setLargeText] = useState<boolean>(false);
+  const [darkMode, setDarkMode] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [pwModalOpen, setPwModalOpen] = useState(false);
   const [curPw, setCurPw] = useState("");
   const [newPw, setNewPw] = useState("");
   const [confirmPw, setConfirmPw] = useState("");
   const [pwError, setPwError] = useState<string | null>(null);
+  const [settingsModalOpen, setSettingsModalOpen] = useState(false);
+  const [coName, setCoName] = useState("");
+  const [coTagline, setCoTagline] = useState("");
+  const [coAddress, setCoAddress] = useState("");
+  const [coPhone, setCoPhone] = useState("");
+  const [coPan, setCoPan] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const openSettingsModal = () => {
+    setCoName(state.settings.companyName || "");
+    setCoTagline(state.settings.companyTagline || "");
+    setCoAddress(state.settings.address || "");
+    setCoPhone(state.settings.phone || "");
+    setCoPan(state.settings.panNumber || "");
+    setUserMenuOpen(false);
+    setSettingsModalOpen(true);
+  };
+
+  const handleSettingsSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!coName.trim()) return;
+    const ok = await updateCompanySettings({
+      companyName: coName.trim(),
+      companyTagline: coTagline.trim(),
+      address: coAddress.trim(),
+      phone: coPhone.trim(),
+      panNumber: coPan.trim(),
+    });
+    if (ok) setSettingsModalOpen(false);
+  };
 
   useEffect(() => {
     try {
-      const saved = window.localStorage.getItem("bmwt_text_large") === "1";
-      if (saved) {
-        document.documentElement.classList.add("text-large");
-        const id = setTimeout(() => setLargeText(true), 0);
+      document.documentElement.classList.remove("text-large");
+      const savedTheme = window.localStorage.getItem("bmwt_theme") === "dark";
+      if (savedTheme) {
+        document.documentElement.classList.add("dark");
+        const id = setTimeout(() => setDarkMode(true), 0);
         return () => clearTimeout(id);
       }
     } catch {
@@ -106,14 +149,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const toggleLargeText = () => {
-    setLargeText((prev) => {
+  const toggleDarkMode = () => {
+    setDarkMode((prev) => {
       const next = !prev;
       if (typeof document !== "undefined") {
-        document.documentElement.classList.toggle("text-large", next);
+        document.documentElement.classList.toggle("dark", next);
       }
       try {
-        window.localStorage.setItem("bmwt_text_large", next ? "1" : "0");
+        window.localStorage.setItem("bmwt_theme", next ? "dark" : "light");
       } catch {
         // ignore storage errors
       }
@@ -356,31 +399,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         <div className="sidebar-footer">
           <div className="sidebar-demo-pill">
             <div className="sidebar-demo-title">
-              <Database size={14} color="#4ade80" />
-              MongoDB Connected
-            </div>
-            <div className="sidebar-demo-sub">
-              Secured JWT session · Single office counter ledger
+              <Database size={13} color="#4ade80" />
+              MongoDB Live
             </div>
           </div>
-          <svg
-            className="sidebar-art"
-            viewBox="0 0 240 46"
-            fill="none"
-            preserveAspectRatio="none"
-            aria-hidden="true"
-          >
-            <path
-              d="M0 46L36 22L68 35L114 8L158 32L194 16L240 46H0Z"
-              fill="url(#mtnGrad)"
-            />
-            <defs>
-              <linearGradient id="mtnGrad" x1="120" y1="8" x2="120" y2="46" gradientUnits="userSpaceOnUse">
-                <stop stopColor="#60A5FA" />
-                <stop offset="1" stopColor="#0D1D38" stopOpacity="0" />
-              </linearGradient>
-            </defs>
-          </svg>
         </div>
       </aside>
 
@@ -405,7 +427,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             >
               <Search size={16} />
               <span className="topbar-search-text">
-                Search ticket, passenger, route, voucher...
+                Search tickets, vouchers...
               </span>
               <span className="topbar-search-kbd">Ctrl + K</span>
             </button>
@@ -413,40 +435,54 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
           <div className="topbar-right">
             {pathname !== "/tickets" && (
-              <Link href="/tickets" className="btn btn-primary btn-sm topbar-new-ticket-btn">
+              <Link href="/tickets?tab=entry" className="btn btn-primary btn-sm topbar-new-ticket-btn">
                 <Plus size={15} /> New Ticket
               </Link>
             )}
 
             <button
               type="button"
-              id="text-size-toggle-btn"
+              id="theme-toggle-btn"
               className="icon-btn"
-              aria-pressed={largeText}
-              aria-label={largeText ? "Switch to normal text size" : "Switch to larger readable text"}
-              title={largeText ? "Text size: Large (click for Normal)" : "Text size: Normal (click for Larger)"}
-              style={{
-                fontWeight: 800,
-                fontSize: largeText ? 14 : 12.5,
-                color: largeText ? "var(--brand-primary)" : "var(--text-secondary)",
-                borderColor: largeText ? "var(--brand-primary)" : undefined,
-                background: largeText ? "var(--brand-primary-soft)" : undefined,
-              }}
-              onClick={toggleLargeText}
+              aria-pressed={darkMode}
+              aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
+              title={darkMode ? "Light mode" : "Dark mode"}
+              onClick={toggleDarkMode}
             >
-              Aa
+              {darkMode ? <Sun size={16} color="#fbbf24" /> : <Moon size={16} />}
             </button>
 
-            <label className="topbar-date-wrap" title="Active business date">
-              <Calendar size={14} color="#1a63e0" />
-              <input
-                type="date"
-                aria-label="Active business date"
-                className="topbar-date-input"
-                value={selectedDate}
-                onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
-              />
-            </label>
+            <button
+              type="button"
+              id="cal-mode-toggle-btn"
+              className="icon-btn"
+              aria-pressed={calendarMode === "BS"}
+              title={
+                calendarMode === "BS"
+                  ? `Bikram Sambat (${formatBSDate(selectedDate, true)}) — click for AD`
+                  : `Gregorian AD — click for Nepali BS (${formatBSDate(selectedDate, true)})`
+              }
+              style={{
+                width: "auto",
+                padding: "0 10px",
+                fontWeight: 800,
+                fontSize: 12,
+                color: calendarMode === "BS" ? "var(--brand-primary)" : "var(--text-secondary)",
+                borderColor: calendarMode === "BS" ? "var(--brand-primary)" : undefined,
+                background: calendarMode === "BS" ? "var(--brand-primary-soft)" : undefined,
+              }}
+              onClick={toggleCalendarMode}
+            >
+              {calendarMode}
+            </button>
+
+            <DateInput
+              value={selectedDate}
+              onChange={(val) => val && setSelectedDate(val)}
+              ariaLabel="Active business date"
+              compact
+              alignRight
+            />
 
             {/* Alerts */}
             <div className="popover-wrap">
@@ -482,18 +518,18 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                       <button
                         type="button"
                         className="popover-item"
-                        style={{ background: "#fef8ec", alignItems: "flex-start" }}
+                        style={{ background: "var(--amber-bg)", alignItems: "flex-start" }}
                         onClick={() => {
                           setNotifOpen(false);
                           router.push("/payments");
                         }}
                       >
-                        <AlertTriangle size={16} color="#b45309" style={{ marginTop: 2, flexShrink: 0 }} />
+                        <AlertTriangle size={16} color="var(--amber-text)" style={{ marginTop: 2, flexShrink: 0 }} />
                         <div>
-                          <div style={{ fontWeight: 700, fontSize: 12.5, color: "#78350f" }}>
+                          <div style={{ fontWeight: 700, fontSize: 12.5, color: "var(--amber-text)" }}>
                             {pendingTicketsCount} Unsettled Ticket{pendingTicketsCount > 1 ? "s" : ""}
                           </div>
-                          <div style={{ fontSize: 11.5, color: "#92400e" }}>
+                          <div style={{ fontSize: 11.5, color: "var(--text-secondary)" }}>
                             {formatNPR(totalPendingReceivables)} pending or partial balance due.
                           </div>
                         </div>
@@ -504,18 +540,18 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                       <button
                         type="button"
                         className="popover-item"
-                        style={{ background: "#eff6ff", alignItems: "flex-start" }}
+                        style={{ background: "var(--blue-bg)", alignItems: "flex-start" }}
                         onClick={() => {
                           setNotifOpen(false);
                           router.push("/daily-cash");
                         }}
                       >
-                        <Info size={16} color="#1a63e0" style={{ marginTop: 2, flexShrink: 0 }} />
+                        <Info size={16} color="var(--blue-text)" style={{ marginTop: 2, flexShrink: 0 }} />
                         <div>
-                          <div style={{ fontWeight: 700, fontSize: 12.5, color: "#1e3a8a" }}>
-                            Cash Closing Open ({formatShortDate(selectedDate)})
+                          <div style={{ fontWeight: 700, fontSize: 12.5, color: "var(--blue-text)" }}>
+                            Cash Closing Open ({formatDisplayDate(selectedDate)})
                           </div>
-                          <div style={{ fontSize: 11.5, color: "#1d4ed8" }}>
+                          <div style={{ fontSize: 11.5, color: "var(--text-secondary)" }}>
                             Expected cash: {formatNPR(todayCash.expectedClosingCash)}.
                           </div>
                         </div>
@@ -524,18 +560,18 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                       <button
                         type="button"
                         className="popover-item"
-                        style={{ background: "#fef2f2", alignItems: "flex-start" }}
+                        style={{ background: "var(--red-bg)", alignItems: "flex-start" }}
                         onClick={() => {
                           setNotifOpen(false);
                           router.push("/daily-cash");
                         }}
                       >
-                        <AlertTriangle size={16} color="#dc2626" style={{ marginTop: 2, flexShrink: 0 }} />
+                        <AlertTriangle size={16} color="var(--red-text)" style={{ marginTop: 2, flexShrink: 0 }} />
                         <div>
-                          <div style={{ fontWeight: 700, fontSize: 12.5, color: "#991b1b" }}>
+                          <div style={{ fontWeight: 700, fontSize: 12.5, color: "var(--red-text)" }}>
                             Cash Variance Detected
                           </div>
-                          <div style={{ fontSize: 11.5, color: "#b91c1c" }}>
+                          <div style={{ fontSize: 11.5, color: "var(--text-secondary)" }}>
                             {todayCash.variance! < 0
                               ? `Short by ${formatNPR(Math.abs(todayCash.variance!))}`
                               : `Excess by ${formatNPR(todayCash.variance!)}`}
@@ -543,9 +579,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                         </div>
                       </button>
                     ) : (
-                      <div style={{ padding: "8px 10px", fontSize: 12.5, color: "#0f7648", display: "flex", gap: 8, alignItems: "center" }}>
+                      <div style={{ padding: "8px 10px", fontSize: 12.5, color: "var(--green-text)", display: "flex", gap: 8, alignItems: "center" }}>
                         <CheckCircle2 size={16} />
-                        Daily cash balanced for {formatShortDate(selectedDate)}.
+                        Daily cash balanced for {formatDisplayDate(selectedDate)}.
                       </div>
                     )}
                   </div>
@@ -583,6 +619,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                     </div>
                     <span className="badge badge-green">Admin</span>
                   </div>
+                  <button
+                    type="button"
+                    className="popover-item"
+                    onClick={openSettingsModal}
+                  >
+                    <Building2 size={15} color="#1a63e0" />
+                    <span style={{ fontWeight: 600, fontSize: 13 }}>Company Settings</span>
+                  </button>
                   <button
                     type="button"
                     className="popover-item"
@@ -681,7 +725,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                       <div style={{ flex: 1 }}>
                         <div style={{ fontWeight: 600, fontSize: 13 }}>{t.customerName}</div>
                         <div style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
-                          {t.fromLocation} – {t.toLocation} · {formatShortDate(t.dateOfBooking)}
+                          {t.fromLocation} – {t.toLocation} · {formatDisplayDate(t.dateOfBooking)}
                         </div>
                       </div>
                       <div style={{ textAlign: "right" }}>
@@ -735,7 +779,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                           {tx.remarks}
                         </div>
                         <div style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
-                          {tx.type} {tx.bankAccountName ? `· ${tx.bankAccountName}` : ""} · {formatShortDate(tx.date)}
+                          {tx.type} {tx.bankAccountName ? `· ${tx.bankAccountName}` : ""} · {formatDisplayDate(tx.date)}
                         </div>
                       </div>
                       <div className="num" style={{ fontWeight: 700, fontSize: 13 }}>
@@ -885,6 +929,160 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           <span>More</span>
         </button>
       </nav>
+
+      {/* Company Settings Modal */}
+      {settingsModalOpen && (
+        <div
+          className="modal-overlay"
+          onClick={(e) => e.target === e.currentTarget && setSettingsModalOpen(false)}
+        >
+          <div className="modal-card" style={{ maxWidth: 480 }}>
+            <div className="modal-header">
+              <h2 className="card-title">Company Settings</h2>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setSettingsModalOpen(false)}
+                aria-label="Close"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <form onSubmit={handleSettingsSubmit}>
+              <div className="modal-body stack-14">
+                <div className="field">
+                  <label className="field-label" htmlFor="co-name">
+                    Company Name <span className="field-req">*</span>
+                  </label>
+                  <input
+                    id="co-name"
+                    type="text"
+                    className="input"
+                    value={coName}
+                    onChange={(e) => setCoName(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="field">
+                  <label className="field-label" htmlFor="co-tagline">
+                    Tagline
+                  </label>
+                  <input
+                    id="co-tagline"
+                    type="text"
+                    className="input"
+                    value={coTagline}
+                    onChange={(e) => setCoTagline(e.target.value)}
+                  />
+                </div>
+                <div className="field">
+                  <label className="field-label" htmlFor="co-address">
+                    Address
+                  </label>
+                  <input
+                    id="co-address"
+                    type="text"
+                    className="input"
+                    placeholder="e.g. Nepalgunj, Banke, Nepal"
+                    value={coAddress}
+                    onChange={(e) => setCoAddress(e.target.value)}
+                  />
+                </div>
+                <div className="form-grid-2">
+                  <div className="field">
+                    <label className="field-label" htmlFor="co-phone">
+                      Phone
+                    </label>
+                    <input
+                      id="co-phone"
+                      type="text"
+                      className="input mono"
+                      placeholder="081-XXXXXX"
+                      value={coPhone}
+                      onChange={(e) => setCoPhone(e.target.value)}
+                    />
+                  </div>
+                  <div className="field">
+                    <label className="field-label" htmlFor="co-pan">
+                      PAN / VAT No.
+                    </label>
+                    <input
+                      id="co-pan"
+                      type="text"
+                      className="input mono"
+                      placeholder="9-digit PAN"
+                      value={coPan}
+                      onChange={(e) => setCoPan(e.target.value)}
+                    />
+                  </div>
+                </div>
+              </div>
+              <div className="modal-footer">
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setSettingsModalOpen(false)}
+                >
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={isSaving}>
+                  {isSaving ? "Saving..." : "Save Settings"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Global Custom Confirm Dialog (replaces browser window.confirm) */}
+      {confirmDialog && (
+        <div
+          className="modal-overlay"
+          role="alertdialog"
+          aria-modal="true"
+          aria-label={confirmDialog.title}
+          onClick={(e) => e.target === e.currentTarget && resolveConfirm(false)}
+        >
+          <div className="modal-card" style={{ maxWidth: 420 }}>
+            <div className="modal-header">
+              <div className="card-title-group">
+                <AlertTriangle
+                  size={18}
+                  color={confirmDialog.danger ? "#dc2626" : "#d97706"}
+                />
+                <h2 className="card-title">{confirmDialog.title}</h2>
+              </div>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => resolveConfirm(false)}
+                aria-label="Close"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="modal-body" style={{ fontSize: 13.5, color: "var(--text-secondary)" }}>
+              {confirmDialog.message}
+            </div>
+            <div className="modal-footer">
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => resolveConfirm(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${confirmDialog.danger ? "btn-danger" : "btn-primary"}`}
+                onClick={() => resolveConfirm(true)}
+              >
+                {confirmDialog.confirmLabel || "Confirm"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Toast Stack */}
       {renderToastStack()}

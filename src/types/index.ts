@@ -137,6 +137,7 @@ export interface DailyCashClosing {
   remarks: string;
   closedBy?: string;
   closedAt?: string;
+  isLocked?: boolean;
 }
 
 export interface AuditLogEntry {
@@ -160,6 +161,9 @@ export interface AuditLogEntry {
 export interface AppSettings {
   companyName: string;
   companyTagline: string;
+  address?: string;
+  phone?: string;
+  panNumber?: string;
 }
 
 export interface StoreState {

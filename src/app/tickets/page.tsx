@@ -1,9 +1,9 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import Image from "next/image";
 import {
   AlertCircle,
+  Banknote,
   CheckCircle2,
   Clock,
   Download,
@@ -27,8 +27,9 @@ import TicketForm from "@/components/TicketForm";
 import BulkTicketEntry from "@/components/BulkTicketEntry";
 import ReceiptModal from "@/components/ReceiptModal";
 import StaffSelect from "@/components/StaffSelect";
+import TablePagination from "@/components/TablePagination";
 import { exportToCSV, formatDDMMYYYY, formatNPR } from "@/lib/format";
-import { PaymentMethod, PaymentStatus, Ticket } from "@/types";
+import { LocationItem, PaymentMethod, PaymentStatus, StaffMember, Ticket } from "@/types";
 
 function getInitialQueryParam(): string {
   if (typeof window === "undefined") return "";
@@ -38,10 +39,11 @@ function getInitialQueryParam(): string {
 type TicketsTab = "entry" | "bulk" | "list" | "locations" | "staff";
 
 function getInitialTabParam(): TicketsTab {
-  if (typeof window === "undefined") return "entry";
+  if (typeof window === "undefined") return "list";
   const params = new URLSearchParams(window.location.search);
   const tabParam = params.get("tab");
   if (
+    tabParam === "entry" ||
     tabParam === "bulk" ||
     tabParam === "locations" ||
     tabParam === "staff" ||
@@ -49,7 +51,7 @@ function getInitialTabParam(): TicketsTab {
   ) {
     return tabParam;
   }
-  return params.get("q") ? "list" : "entry";
+  return "list";
 }
 
 export default function TicketsPage() {
@@ -57,14 +59,18 @@ export default function TicketsPage() {
     state,
     isSaving,
     selectedDate,
+    formatDisplayDate,
     knownStaff,
     defaultBankAccount,
     deleteTicket,
     refundTicket,
     addStaff,
+    updateStaff,
     deleteStaff,
     addLocation,
+    updateLocation,
     deleteLocation,
+    confirmAction,
   } = useStore();
 
   const [query, setQuery] = useState<string>(getInitialQueryParam);
@@ -86,18 +92,39 @@ export default function TicketsPage() {
   const [staffName, setStaffName] = useState("");
   const [staffDesignation, setStaffDesignation] = useState("Booking Staff");
   const [staffPhone, setStaffPhone] = useState("");
+  const [editingStaff, setEditingStaff] = useState<StaffMember | null>(null);
+  const [editStaffName, setEditStaffName] = useState("");
+  const [editStaffDesig, setEditStaffDesig] = useState("");
+  const [editStaffPhone, setEditStaffPhone] = useState("");
 
   // Locations / Destinations form state
   const [locationName, setLocationName] = useState("");
   const [locationCode, setLocationCode] = useState("");
+  const [editingLocation, setEditingLocation] = useState<LocationItem | null>(null);
+  const [editLocName, setEditLocName] = useState("");
+  const [editLocCode, setEditLocCode] = useState("");
 
-  // Filters
+  // Filters & Sorting / Pagination
   const [statusFilter, setStatusFilter] = useState<PaymentStatus | "All">("All");
   const [methodFilter, setMethodFilter] = useState<PaymentMethod | "All">("All");
   const [dateFilter, setDateFilter] = useState("");
+  const [sortBy, setSortBy] = useState<"date" | "rate" | "ticket">("date");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
+  const [page, setPage] = useState(1);
+
+  const toggleSort = (col: "date" | "rate" | "ticket") => {
+    if (sortBy === col) {
+      setSortDir((d) => (d === "desc" ? "asc" : "desc"));
+    } else {
+      setSortBy(col);
+      setSortDir("desc");
+    }
+    setPage(1);
+  };
 
   const filteredTickets = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const dir = sortDir === "asc" ? 1 : -1;
     return [...state.tickets]
       .filter((t) => {
         if (statusFilter !== "All" && t.paymentStatus !== statusFilter) return false;
@@ -121,12 +148,15 @@ export default function TicketsPage() {
         }
         return true;
       })
-      .sort(
-        (a, b) =>
-          b.dateOfBooking.localeCompare(a.dateOfBooking) ||
-          b.createdAt.localeCompare(a.createdAt)
-      );
-  }, [state.tickets, query, statusFilter, methodFilter, dateFilter]);
+      .sort((a, b) => {
+        if (sortBy === "rate") return (a.rate - b.rate) * dir;
+        if (sortBy === "ticket") return a.ticketNumber.localeCompare(b.ticketNumber) * dir;
+        return (
+          (a.dateOfBooking.localeCompare(b.dateOfBooking) ||
+            a.createdAt.localeCompare(b.createdAt)) * dir
+        );
+      });
+  }, [state.tickets, query, statusFilter, methodFilter, dateFilter, sortBy, sortDir]);
 
   const handleExportCSV = () => {
     exportToCSV(
@@ -176,8 +206,40 @@ export default function TicketsPage() {
 
   const handleEdit = (ticket: Ticket) => {
     setEditingTicket(ticket);
-    setActiveTab("entry");
-    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const openEditLocation = (loc: LocationItem) => {
+    setEditingLocation(loc);
+    setEditLocName(loc.name);
+    setEditLocCode(loc.code || "");
+  };
+
+  const handleEditLocationSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingLocation || !editLocName.trim()) return;
+    const ok = await updateLocation(editingLocation.id, {
+      name: editLocName.trim(),
+      code: editLocCode.trim().toUpperCase(),
+    });
+    if (ok) setEditingLocation(null);
+  };
+
+  const openEditStaff = (s: StaffMember) => {
+    setEditingStaff(s);
+    setEditStaffName(s.name);
+    setEditStaffDesig(s.designation || "");
+    setEditStaffPhone(s.phone || "");
+  };
+
+  const handleEditStaffSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingStaff || !editStaffName.trim()) return;
+    const ok = await updateStaff(editingStaff.id, {
+      name: editStaffName.trim(),
+      designation: editStaffDesig.trim() || "Booking Staff",
+      phone: editStaffPhone.trim(),
+    });
+    if (ok) setEditingStaff(null);
   };
 
   const openRefundModal = (ticket: Ticket) => {
@@ -233,14 +295,14 @@ export default function TicketsPage() {
     }
   };
 
-  const handleDelete = (ticket: Ticket) => {
-    if (
-      window.confirm(
-        `Delete ticket #${ticket.ticketNumber} (${ticket.customerName})? Linked auto-generated cash/bank vouchers will also be removed.`
-      )
-    ) {
-      void deleteTicket(ticket.id);
-    }
+  const handleDelete = async (ticket: Ticket) => {
+    const ok = await confirmAction({
+      title: `Delete Ticket #${ticket.ticketNumber}?`,
+      message: `Remove booking for ${ticket.customerName} and its linked cash/bank vouchers?`,
+      confirmLabel: "Delete",
+      danger: true,
+    });
+    if (ok) void deleteTicket(ticket.id);
   };
 
   const totalValue = filteredTickets
@@ -251,86 +313,131 @@ export default function TicketsPage() {
 
   return (
     <div>
-      {/* Scenic Nepal Travel Hero Banner */}
-      <section className="hero-banner">
-        <Image
-          src="/images/nepal-safari-banner.jpg"
-          alt="Best Mid-West Tours & Travels Nepal landscape"
-          width={960}
-          height={400}
-          priority
-          className="hero-banner-img"
-        />
-        <div className="hero-banner-content">
-          <h1 className="page-title" style={{ fontSize: 27 }}>
-            Ticket Entry &amp; Management
-          </h1>
-          <p className="page-subtitle" style={{ maxWidth: 520 }}>
-            Book tickets, manage <strong>From / To destinations</strong>, and maintain your{" "}
-            <strong>staff directory</strong> in one place.
-          </p>
-          <div style={{ marginTop: 16 }}>
-            <div className="tabs-bar" role="tablist" aria-label="Ticket management sections">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === "entry"}
-                className={`tab-btn ${activeTab === "entry" ? "active" : ""}`}
-                onClick={() => setActiveTab("entry")}
-              >
-                <PlusCircle size={15} />
-                {editingTicket ? `Editing #${editingTicket.ticketNumber}` : "New Ticket"}
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === "bulk"}
-                className={`tab-btn ${activeTab === "bulk" ? "active" : ""}`}
-                onClick={() => {
-                  setEditingTicket(null);
-                  setActiveTab("bulk");
-                }}
-              >
-                <FileSpreadsheet size={15} />
-                Bulk Excel Paste
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === "list"}
-                className={`tab-btn ${activeTab === "list" ? "active" : ""}`}
-                onClick={() => setActiveTab("list")}
-              >
-                <List size={15} />
-                Ticket List
-                <span className="tab-count">{state.tickets.length}</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === "locations"}
-                className={`tab-btn ${activeTab === "locations" ? "active" : ""}`}
-                onClick={() => setActiveTab("locations")}
-              >
-                <MapPin size={15} />
-                Destinations
-                <span className="tab-count">{(state.locations || []).length}</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === "staff"}
-                className={`tab-btn ${activeTab === "staff" ? "active" : ""}`}
-                onClick={() => setActiveTab("staff")}
-              >
-                <Users size={15} />
-                Staff
-                <span className="tab-count">{state.staff.length}</span>
-              </button>
-            </div>
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Tickets</h1>
+        </div>
+        <div className="page-actions">
+          <a href="/api/reports/export" className="btn btn-secondary btn-sm">
+            <FileSpreadsheet size={14} /> Excel
+          </a>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={handleExportCSV}>
+            <Download size={14} /> CSV
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={() => {
+              setEditingTicket(null);
+              setActiveTab("entry");
+            }}
+          >
+            <PlusCircle size={14} /> New Ticket
+          </button>
+        </div>
+      </div>
+
+      {/* KPI Strip */}
+      <section className="kpi-grid" aria-label="Ticket metrics">
+        <div className="kpi-card">
+          <div className="kpi-icon blue">
+            <TicketIcon size={21} />
+          </div>
+          <div className="kpi-body">
+            <div className="kpi-label">Tickets</div>
+            <div className="kpi-value">{filteredTickets.length}</div>
+            <div className="kpi-meta">{state.tickets.length} total</div>
+          </div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-icon teal">
+            <Banknote size={21} />
+          </div>
+          <div className="kpi-body">
+            <div className="kpi-label">Active Sales</div>
+            <div className="kpi-value">{formatNPR(totalValue)}</div>
+          </div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-icon green">
+            <CheckCircle2 size={21} />
+          </div>
+          <div className="kpi-body">
+            <div className="kpi-label">Collected</div>
+            <div className="kpi-value">{formatNPR(totalCollected)}</div>
+          </div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-icon red">
+            <RotateCcw size={21} />
+          </div>
+          <div className="kpi-body">
+            <div className="kpi-label">Refunded</div>
+            <div className="kpi-value">{formatNPR(totalRefunded)}</div>
           </div>
         </div>
       </section>
+
+      <div style={{ marginBottom: 18 }}>
+        <div className="tabs-bar" role="tablist" aria-label="Ticket sections">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "list"}
+            className={`tab-btn ${activeTab === "list" ? "active" : ""}`}
+            onClick={() => setActiveTab("list")}
+          >
+            <List size={15} />
+            Tickets
+            <span className="tab-count">{state.tickets.length}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "entry"}
+            className={`tab-btn ${activeTab === "entry" ? "active" : ""}`}
+            onClick={() => setActiveTab("entry")}
+          >
+            <PlusCircle size={15} />
+            {editingTicket ? `Edit #${editingTicket.ticketNumber}` : "New Ticket"}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "bulk"}
+            className={`tab-btn ${activeTab === "bulk" ? "active" : ""}`}
+            onClick={() => {
+              setEditingTicket(null);
+              setActiveTab("bulk");
+            }}
+          >
+            <FileSpreadsheet size={15} />
+            Bulk Paste
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "locations"}
+            className={`tab-btn ${activeTab === "locations" ? "active" : ""}`}
+            onClick={() => setActiveTab("locations")}
+          >
+            <MapPin size={15} />
+            Routes
+            <span className="tab-count">{(state.locations || []).length}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "staff"}
+            className={`tab-btn ${activeTab === "staff" ? "active" : ""}`}
+            onClick={() => setActiveTab("staff")}
+          >
+            <Users size={15} />
+            Staff
+            <span className="tab-count">{state.staff.length}</span>
+          </button>
+        </div>
+      </div>
 
       {/* TAB 1: TICKET ENTRY FORM */}
       {activeTab === "entry" && (
@@ -338,18 +445,11 @@ export default function TicketsPage() {
           <div className="card-header">
             <div className="card-title-group">
               <div className="card-icon-badge">
-                <TicketIcon size={18} />
+                <TicketIcon size={17} />
               </div>
-              <div>
-                <h2 className="card-title">
-                  {editingTicket
-                    ? `Edit Ticket — #${editingTicket.ticketNumber}`
-                    : "New Ticket Entry"}
-                </h2>
-                <p className="card-subtitle">
-                  Supports Paid, Pending, Partially Paid &amp; Refund · Staff dropdowns backed by MongoDB
-                </p>
-              </div>
+              <h2 className="card-title">
+                {editingTicket ? `Edit #${editingTicket.ticketNumber}` : "New Ticket"}
+              </h2>
             </div>
             <div style={{ display: "flex", gap: 8 }}>
               {editingTicket && (
@@ -367,15 +467,16 @@ export default function TicketsPage() {
                 style={{ color: "var(--brand-primary)" }}
                 onClick={() => setActiveTab("list")}
               >
-                View Ticket List ({state.tickets.length})
+                Ticket List ({state.tickets.length})
               </button>
             </div>
           </div>
           <div className="card-body">
             <TicketForm
               editingTicket={editingTicket}
-              onSuccess={() => {
+              onSuccess={(_ticket, keepOpen) => {
                 setEditingTicket(null);
+                if (!keepOpen) setActiveTab("list");
               }}
               onCancelEdit={() => setEditingTicket(null)}
             />
@@ -398,40 +499,14 @@ export default function TicketsPage() {
           <div className="card-header">
             <div className="card-title-group">
               <div className="card-icon-badge navy">
-                <List size={18} />
+                <List size={17} />
               </div>
-              <div>
-                <h2 className="card-title">Ticket List &amp; Booking History</h2>
-                <p className="card-subtitle">
-                  Showing {filteredTickets.length} of {state.tickets.length} tickets · Active Sales{" "}
-                  <strong>{formatNPR(totalValue)}</strong> · Collected{" "}
-                  <strong style={{ color: "var(--green-text)" }}>{formatNPR(totalCollected)}</strong>
-                  {totalRefunded > 0 && (
-                    <>
-                      {" "}
-                      · Refunded{" "}
-                      <strong style={{ color: "var(--red-text)" }}>
-                        {formatNPR(totalRefunded)}
-                      </strong>
-                    </>
-                  )}
-                </p>
-              </div>
+              <h2 className="card-title">Ticket List</h2>
             </div>
 
             <div className="page-actions">
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={() => {
-                  setEditingTicket(null);
-                  setActiveTab("entry");
-                }}
-              >
-                <PlusCircle size={14} /> New Ticket
-              </button>
               <button type="button" className="btn btn-secondary btn-sm" onClick={handleExportCSV}>
-                <Download size={14} /> Export CSV
+                <Download size={14} /> CSV
               </button>
             </div>
           </div>
@@ -531,19 +606,25 @@ export default function TicketsPage() {
               <table className="table">
                 <thead>
                   <tr>
-                    <th>Ticket No.</th>
-                    <th>Passenger &amp; Contact</th>
-                    <th>Route (From – To)</th>
-                    <th>Booking Date</th>
-                    <th>Staff (Booked / Payer / Rcvd)</th>
+                    <th style={{ cursor: "pointer" }} onClick={() => toggleSort("ticket")}>
+                      Ticket No. {sortBy === "ticket" ? (sortDir === "asc" ? "↑" : "↓") : ""}
+                    </th>
+                    <th>Passenger</th>
+                    <th>Route</th>
+                    <th style={{ cursor: "pointer" }} onClick={() => toggleSort("date")}>
+                      Date {sortBy === "date" ? (sortDir === "asc" ? "↑" : "↓") : ""}
+                    </th>
+                    <th>Staff</th>
                     <th>Status</th>
-                    <th>Method &amp; Account</th>
-                    <th className="num">Rate / Paid / Refund</th>
+                    <th>Method</th>
+                    <th className="num" style={{ cursor: "pointer" }} onClick={() => toggleSort("rate")}>
+                      Fare {sortBy === "rate" ? (sortDir === "asc" ? "↑" : "↓") : ""}
+                    </th>
                     <th style={{ textAlign: "right" }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredTickets.map((t) => {
+                  {filteredTickets.slice((page - 1) * 25, page * 25).map((t) => {
                     const due =
                       t.paymentStatus === "Refund" ? 0 : Math.max(0, t.rate - t.paidAmount);
                     return (
@@ -562,7 +643,7 @@ export default function TicketsPage() {
                         <td style={{ fontWeight: 500, whiteSpace: "nowrap" }}>
                           {t.fromLocation} – {t.toLocation}
                         </td>
-                        <td style={{ whiteSpace: "nowrap" }}>{formatDDMMYYYY(t.dateOfBooking)}</td>
+                        <td style={{ whiteSpace: "nowrap" }}>{formatDisplayDate(t.dateOfBooking)}</td>
                         <td>
                           <div style={{ fontSize: 12 }}>
                             <span style={{ color: "var(--text-muted)" }}>Booked:</span>{" "}
@@ -599,7 +680,7 @@ export default function TicketsPage() {
                           {t.dateOfPayment && (
                             <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 3 }}>
                               {t.paymentStatus === "Refund" ? "Refunded" : "Paid"}{" "}
-                              {formatDDMMYYYY(t.refundDate || t.dateOfPayment)}
+                              {formatDisplayDate(t.refundDate || t.dateOfPayment)}
                             </div>
                           )}
                         </td>
@@ -670,24 +751,25 @@ export default function TicketsPage() {
               </table>
             )}
           </div>
+          <TablePagination
+            totalItems={filteredTickets.length}
+            page={page}
+            pageSize={25}
+            onPageChange={setPage}
+          />
         </section>
       )}
 
-      {/* TAB 3: DESTINATIONS / LOCATIONS DIRECTORY (FROM / TO DROPDOWNS) */}
+      {/* TAB 3: DESTINATIONS / LOCATIONS DIRECTORY */}
       {activeTab === "locations" && (
         <div className="two-col-grid">
           <section className="card">
             <div className="card-header">
               <div className="card-title-group">
                 <div className="card-icon-badge">
-                  <MapPinPlus size={18} />
+                  <MapPinPlus size={17} />
                 </div>
-                <div>
-                  <h2 className="card-title">Add Destination / Location</h2>
-                  <p className="card-subtitle">
-                    Add departure and arrival cities for the From &amp; To dropdowns
-                  </p>
-                </div>
+                <h2 className="card-title">Add Route Location</h2>
               </div>
             </div>
             <div className="card-body">
@@ -696,14 +778,14 @@ export default function TicketsPage() {
                   <div className="field">
                     <label className="field-label" htmlFor="loc-name">
                       <span>
-                        City / Location Name <span className="field-req">*</span>
+                        City / Location <span className="field-req">*</span>
                       </span>
                     </label>
                     <input
                       id="loc-name"
                       type="text"
                       className="input"
-                      placeholder="Enter city or destination name"
+                      placeholder="City name"
                       value={locationName}
                       onChange={(e) => setLocationName(e.target.value)}
                       required
@@ -711,14 +793,14 @@ export default function TicketsPage() {
                   </div>
                   <div className="field">
                     <label className="field-label" htmlFor="loc-code">
-                      <span>Short Code (Optional)</span>
+                      <span>Code</span>
                     </label>
                     <input
                       id="loc-code"
                       type="text"
                       maxLength={10}
                       className="input mono"
-                      placeholder="Optional short code"
+                      placeholder="Optional"
                       value={locationCode}
                       onChange={(e) => setLocationCode(e.target.value.toUpperCase())}
                     />
@@ -728,10 +810,10 @@ export default function TicketsPage() {
                   <button
                     type="submit"
                     id="add-location-submit-btn"
-                    className="btn btn-primary"
+                    className="btn btn-primary btn-sm"
                     disabled={isSaving}
                   >
-                    <MapPinPlus size={15} /> Add Location
+                    <MapPinPlus size={14} /> Add Location
                   </button>
                 </div>
               </form>
@@ -740,24 +822,15 @@ export default function TicketsPage() {
 
           <section className="card">
             <div className="card-header">
-              <div>
-                <h2 className="card-title">
-                  Saved Destinations ({(state.locations || []).length})
-                </h2>
-                <p className="card-subtitle">
-                  All locations below appear in From (Departure) &amp; To (Destination) dropdowns
-                </p>
-              </div>
+              <h2 className="card-title">
+                Locations ({(state.locations || []).length})
+              </h2>
             </div>
             <div className="table-wrap">
               {(state.locations || []).length === 0 ? (
                 <div className="empty-state">
-                  <MapPin size={30} opacity={0.4} />
-                  <div className="empty-state-title">No destinations added yet</div>
-                  <p style={{ margin: 0, fontSize: 13 }}>
-                    Add your departure and destination cities on the left to populate all From / To
-                    dropdowns.
-                  </p>
+                  <MapPin size={26} opacity={0.4} />
+                  <div className="empty-state-title">No locations</div>
                 </div>
               ) : (
                 <table className="table">
@@ -780,23 +853,34 @@ export default function TicketsPage() {
                           )}
                         </td>
                         <td style={{ textAlign: "right" }}>
-                          <button
-                            type="button"
-                            className="action-icon-btn delete"
-                            title="Remove location from dropdowns"
-                            aria-label={`Remove ${loc.name}`}
-                            onClick={() => {
-                              if (
-                                window.confirm(
-                                  `Remove "${loc.name}" from From / To location dropdowns?`
-                                )
-                              ) {
-                                void deleteLocation(loc.id);
-                              }
-                            }}
-                          >
-                            <Trash2 size={14} />
-                          </button>
+                          <div style={{ display: "inline-flex", gap: 4 }}>
+                            <button
+                              type="button"
+                              className="action-icon-btn edit"
+                              title="Edit location"
+                              aria-label={`Edit ${loc.name}`}
+                              onClick={() => openEditLocation(loc)}
+                            >
+                              <Edit3 size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              className="action-icon-btn delete"
+                              title="Remove location from dropdowns"
+                              aria-label={`Remove ${loc.name}`}
+                              onClick={async () => {
+                                const ok = await confirmAction({
+                                  title: `Remove "${loc.name}"?`,
+                                  message: "Remove this location from route dropdowns?",
+                                  confirmLabel: "Remove",
+                                  danger: true,
+                                });
+                                if (ok) void deleteLocation(loc.id);
+                              }}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -808,21 +892,16 @@ export default function TicketsPage() {
         </div>
       )}
 
-      {/* TAB 4: STAFF DIRECTORY (MULTIPLE STAFF FOR DROPDOWNS) */}
+      {/* TAB 4: STAFF DIRECTORY */}
       {activeTab === "staff" && (
         <div className="two-col-grid">
           <section className="card">
             <div className="card-header">
               <div className="card-title-group">
                 <div className="card-icon-badge">
-                  <UserPlus size={18} />
+                  <UserPlus size={17} />
                 </div>
-                <div>
-                  <h2 className="card-title">Add Staff Member</h2>
-                  <p className="card-subtitle">
-                    Add multiple staff names for Who Booked &amp; Who Received Payment dropdown menus
-                  </p>
-                </div>
+                <h2 className="card-title">Add Staff</h2>
               </div>
             </div>
             <div className="card-body">
@@ -830,14 +909,14 @@ export default function TicketsPage() {
                 <div className="field">
                   <label className="field-label" htmlFor="stf-name">
                     <span>
-                      Staff Full Name <span className="field-req">*</span>
+                      Full Name <span className="field-req">*</span>
                     </span>
                   </label>
                   <input
                     id="stf-name"
                     type="text"
                     className="input"
-                    placeholder="e.g. Sita Sharma"
+                    placeholder="Full name"
                     value={staffName}
                     onChange={(e) => setStaffName(e.target.value)}
                     required
@@ -846,20 +925,20 @@ export default function TicketsPage() {
                 <div className="form-grid-2">
                   <div className="field">
                     <label className="field-label" htmlFor="stf-desig">
-                      <span>Designation / Role</span>
+                      <span>Role</span>
                     </label>
                     <input
                       id="stf-desig"
                       type="text"
                       className="input"
-                      placeholder="Booking Staff / Cashier"
+                      placeholder="Booking Staff"
                       value={staffDesignation}
                       onChange={(e) => setStaffDesignation(e.target.value)}
                     />
                   </div>
                   <div className="field">
                     <label className="field-label" htmlFor="stf-phone">
-                      <span>Phone Number</span>
+                      <span>Phone</span>
                     </label>
                     <input
                       id="stf-phone"
@@ -872,8 +951,8 @@ export default function TicketsPage() {
                   </div>
                 </div>
                 <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                  <button type="submit" id="add-staff-submit-btn" className="btn btn-primary" disabled={isSaving}>
-                    <UserPlus size={15} /> Add Staff to Dropdowns
+                  <button type="submit" id="add-staff-submit-btn" className="btn btn-primary btn-sm" disabled={isSaving}>
+                    <UserPlus size={14} /> Add Staff
                   </button>
                 </div>
               </form>
@@ -882,21 +961,13 @@ export default function TicketsPage() {
 
           <section className="card">
             <div className="card-header">
-              <div>
-                <h2 className="card-title">Staff Directory ({state.staff.length})</h2>
-                <p className="card-subtitle">
-                  All staff below appear in the Who Booked &amp; Who Received Payment select menus
-                </p>
-              </div>
+              <h2 className="card-title">Staff ({state.staff.length})</h2>
             </div>
             <div className="table-wrap">
               {state.staff.length === 0 ? (
                 <div className="empty-state">
-                  <Users size={30} opacity={0.4} />
-                  <div className="empty-state-title">No staff added yet</div>
-                  <p style={{ margin: 0, fontSize: 13 }}>
-                    Add your booking staff and cashiers on the left to populate all dropdown menus.
-                  </p>
+                  <Users size={26} opacity={0.4} />
+                  <div className="empty-state-title">No staff</div>
                 </div>
               ) : (
                 <table className="table">
@@ -915,18 +986,33 @@ export default function TicketsPage() {
                         <td>{s.designation}</td>
                         <td className="mono">{s.phone || "—"}</td>
                         <td style={{ textAlign: "right" }}>
-                          <button
-                            type="button"
-                            className="action-icon-btn delete"
-                            title="Remove staff from dropdown"
-                            onClick={() => {
-                              if (window.confirm(`Remove "${s.name}" from staff dropdowns?`)) {
-                                void deleteStaff(s.id);
-                              }
-                            }}
-                          >
-                            <Trash2 size={14} />
-                          </button>
+                          <div style={{ display: "inline-flex", gap: 4 }}>
+                            <button
+                              type="button"
+                              className="action-icon-btn edit"
+                              title="Edit staff"
+                              aria-label={`Edit ${s.name}`}
+                              onClick={() => openEditStaff(s)}
+                            >
+                              <Edit3 size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              className="action-icon-btn delete"
+                              title="Remove staff from dropdown"
+                              onClick={async () => {
+                                const ok = await confirmAction({
+                                  title: `Remove "${s.name}"?`,
+                                  message: "Remove this staff member from dropdowns?",
+                                  confirmLabel: "Remove",
+                                  danger: true,
+                                });
+                                if (ok) void deleteStaff(s.id);
+                              }}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -1076,6 +1162,176 @@ export default function TicketsPage() {
                 </button>
                 <button type="submit" className="btn btn-danger" disabled={isSaving}>
                   <RotateCcw size={15} /> Confirm Refund ({formatNPR(refundAmount)})
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Ticket Modal */}
+      {editingTicket && activeTab !== "entry" && (
+        <div
+          className="modal-overlay"
+          onClick={(e) => e.target === e.currentTarget && setEditingTicket(null)}
+        >
+          <div className="modal-card wide">
+            <div className="modal-header">
+              <h2 className="card-title">Edit Ticket — #{editingTicket.ticketNumber}</h2>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setEditingTicket(null)}
+                aria-label="Close"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="modal-body">
+              <TicketForm
+                editingTicket={editingTicket}
+                onSuccess={() => setEditingTicket(null)}
+                onCancelEdit={() => setEditingTicket(null)}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Destination Modal */}
+      {editingLocation && (
+        <div
+          className="modal-overlay"
+          onClick={(e) => e.target === e.currentTarget && setEditingLocation(null)}
+        >
+          <div className="modal-card" style={{ maxWidth: 440 }}>
+            <div className="modal-header">
+              <h2 className="card-title">Edit Location</h2>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setEditingLocation(null)}
+                aria-label="Close"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <form onSubmit={handleEditLocationSubmit}>
+              <div className="modal-body stack-14">
+                <div className="field">
+                  <label className="field-label" htmlFor="edit-loc-name">
+                    City / Location <span className="field-req">*</span>
+                  </label>
+                  <input
+                    id="edit-loc-name"
+                    type="text"
+                    className="input"
+                    value={editLocName}
+                    onChange={(e) => setEditLocName(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="field">
+                  <label className="field-label" htmlFor="edit-loc-code">
+                    Code
+                  </label>
+                  <input
+                    id="edit-loc-code"
+                    type="text"
+                    maxLength={10}
+                    className="input mono"
+                    value={editLocCode}
+                    onChange={(e) => setEditLocCode(e.target.value.toUpperCase())}
+                  />
+                </div>
+              </div>
+              <div className="modal-footer">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setEditingLocation(null)}
+                >
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-primary btn-sm" disabled={isSaving}>
+                  {isSaving ? "Saving..." : "Save"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Staff Modal */}
+      {editingStaff && (
+        <div
+          className="modal-overlay"
+          onClick={(e) => e.target === e.currentTarget && setEditingStaff(null)}
+        >
+          <div className="modal-card" style={{ maxWidth: 440 }}>
+            <div className="modal-header">
+              <h2 className="card-title">Edit Staff</h2>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setEditingStaff(null)}
+                aria-label="Close"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <form onSubmit={handleEditStaffSubmit}>
+              <div className="modal-body stack-14">
+                <div className="field">
+                  <label className="field-label" htmlFor="edit-stf-name">
+                    Full Name <span className="field-req">*</span>
+                  </label>
+                  <input
+                    id="edit-stf-name"
+                    type="text"
+                    className="input"
+                    value={editStaffName}
+                    onChange={(e) => setEditStaffName(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="form-grid-2">
+                  <div className="field">
+                    <label className="field-label" htmlFor="edit-stf-desig">
+                      Role
+                    </label>
+                    <input
+                      id="edit-stf-desig"
+                      type="text"
+                      className="input"
+                      value={editStaffDesig}
+                      onChange={(e) => setEditStaffDesig(e.target.value)}
+                    />
+                  </div>
+                  <div className="field">
+                    <label className="field-label" htmlFor="edit-stf-phone">
+                      Phone
+                    </label>
+                    <input
+                      id="edit-stf-phone"
+                      type="tel"
+                      className="input mono"
+                      value={editStaffPhone}
+                      onChange={(e) => setEditStaffPhone(e.target.value)}
+                    />
+                  </div>
+                </div>
+              </div>
+              <div className="modal-footer">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setEditingStaff(null)}
+                >
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-primary btn-sm" disabled={isSaving}>
+                  {isSaving ? "Saving..." : "Save"}
                 </button>
               </div>
             </form>

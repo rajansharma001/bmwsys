@@ -2,16 +2,21 @@
 
 import React, { useMemo, useRef, useState } from "react";
 import {
+  ArrowLeftRight,
   BarChart3,
   Download,
   FileSpreadsheet,
   History,
   Printer,
   ShieldCheck,
+  TrendingDown,
+  TrendingUp,
   Upload,
   Users,
 } from "lucide-react";
 import { useStore } from "@/context/StoreContext";
+import DateInput from "@/components/DateInput";
+import { PrintFooter, PrintLetterhead } from "@/components/PrintHeader";
 import {
   exportToCSV,
   formatDateTime,
@@ -19,23 +24,64 @@ import {
   formatNPR,
   formatShortDate,
 } from "@/lib/format";
+import { formatBSDate, getNepaliFiscalYear, getNepaliFiscalYearRange } from "@/lib/nepaliDate";
 
-type ReportTab = "daily" | "monthly" | "sales" | "employees" | "audit";
+type ReportTab = "daily" | "monthly" | "compare" | "sales" | "employees" | "audit";
+type ComparePreset = "month" | "7d" | "30d" | "custom";
+
+function shiftIso(iso: string, deltaDays: number): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  if (!y || !m || !d) return iso;
+  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
+}
+
+function daysBetweenInclusive(startIso: string, endIso: string): number {
+  const s = Date.parse(startIso + "T00:00:00Z");
+  const e = Date.parse(endIso + "T00:00:00Z");
+  if (Number.isNaN(s) || Number.isNaN(e) || e < s) return 1;
+  return Math.floor((e - s) / 86_400_000) + 1;
+}
+
+function getMonthRange(year: number, monthIndex0: number): { start: string; end: string } {
+  const startDt = new Date(Date.UTC(year, monthIndex0, 1));
+  const endDt = new Date(Date.UTC(year, monthIndex0 + 1, 0));
+  const fmt = (dt: Date) =>
+    `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
+  return { start: fmt(startDt), end: fmt(endDt) };
+}
+
+function pctChange(curr: number, prev: number): number | null {
+  if (prev === 0) return curr === 0 ? 0 : null;
+  return ((curr - prev) / Math.abs(prev)) * 100;
+}
 
 export default function ReportsPage() {
   const {
     state,
     selectedDate,
     setSelectedDate,
+    calendarMode,
+    formatDisplayDate,
     bankSummary,
     getDailyCashSummary,
     latestSystemBalance,
     exportBackupJSON,
     importBackupJSON,
+    confirmAction,
   } = useStore();
 
   const [activeTab, setActiveTab] = useState<ReportTab>("daily");
   const [selectedMonth, setSelectedMonth] = useState(selectedDate.slice(0, 7));
+  const [selectedFY, setSelectedFY] = useState<string>("all");
+  const [comparePreset, setComparePreset] = useState<ComparePreset>("month");
+  const [customFrom, setCustomFrom] = useState(() => `${selectedDate.slice(0, 7)}-01`);
+  const [customTo, setCustomTo] = useState(() => selectedDate);
+  const currentFY = getNepaliFiscalYear(selectedDate);
+  const fyRange = selectedFY === "all" ? null : getNepaliFiscalYearRange(selectedFY);
+  const excelHref = fyRange
+    ? `/api/reports/export?from=${fyRange.start}&to=${fyRange.end}`
+    : "/api/reports/export";
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const dailyCash = getDailyCashSummary(selectedDate);
@@ -184,14 +230,16 @@ export default function ReportsPage() {
     return Array.from(map.values()).sort((a, b) => b.totalReceived - a.totalReceived);
   }, [state.tickets, state.transactions]);
 
-  const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (
-      !window.confirm(
-        `Restore backup from "${file.name}"? This will replace current tickets, ledger entries, banks, staff, and locations with the backup file.`
-      )
-    ) {
+    const ok = await confirmAction({
+      title: "Restore Backup?",
+      message: `Replace all current tickets, vouchers, banks, staff, and routes with "${file.name}"?`,
+      confirmLabel: "Restore",
+      danger: true,
+    });
+    if (!ok) {
       e.target.value = "";
       return;
     }
@@ -205,20 +253,139 @@ export default function ReportsPage() {
     e.target.value = "";
   };
 
+  // Custom Date-Range & Period Comparison (This Month vs Last Month, 7d, 30d, Custom)
+  const comparison = useMemo(() => {
+    const [sy, sm] = selectedDate.split("-").map(Number);
+    let currStart = selectedDate;
+    let currEnd = selectedDate;
+    let prevStart = selectedDate;
+    let prevEnd = selectedDate;
+    let currLabel = "Current";
+    let prevLabel = "Previous";
+
+    if (comparePreset === "month") {
+      const currM = getMonthRange(sy, sm - 1);
+      const prevM = getMonthRange(sy, sm - 2);
+      currStart = currM.start;
+      currEnd = currM.end;
+      prevStart = prevM.start;
+      prevEnd = prevM.end;
+      currLabel = "This Month";
+      prevLabel = "Last Month";
+    } else if (comparePreset === "7d") {
+      currStart = shiftIso(selectedDate, -6);
+      currEnd = selectedDate;
+      prevStart = shiftIso(currStart, -7);
+      prevEnd = shiftIso(currStart, -1);
+      currLabel = "Last 7 Days";
+      prevLabel = "Prior 7 Days";
+    } else if (comparePreset === "30d") {
+      currStart = shiftIso(selectedDate, -29);
+      currEnd = selectedDate;
+      prevStart = shiftIso(currStart, -30);
+      prevEnd = shiftIso(currStart, -1);
+      currLabel = "Last 30 Days";
+      prevLabel = "Prior 30 Days";
+    } else {
+      currStart = customFrom <= customTo ? customFrom : customTo;
+      currEnd = customFrom <= customTo ? customTo : customFrom;
+      const span = daysBetweenInclusive(currStart, currEnd);
+      prevEnd = shiftIso(currStart, -1);
+      prevStart = shiftIso(currStart, -span);
+      currLabel = `${formatDisplayDate(currStart)} – ${formatDisplayDate(currEnd)}`;
+      prevLabel = `${formatDisplayDate(prevStart)} – ${formatDisplayDate(prevEnd)}`;
+    }
+
+    const computeMetrics = (start: string, end: string) => {
+      let tickets = 0;
+      let sales = 0;
+      let refunds = 0;
+      for (const t of state.tickets) {
+        if (t.dateOfBooking < start || t.dateOfBooking > end) continue;
+        if (t.paymentStatus !== "Refund") {
+          tickets += 1;
+          sales += t.rate;
+        }
+        refunds += t.refundAmount || 0;
+      }
+
+      let cashIn = 0;
+      let bankIn = 0;
+      let expenses = 0;
+      for (const tx of state.transactions) {
+        if (tx.date < start || tx.date > end) continue;
+        if (tx.type === "Cash In") cashIn += tx.amount;
+        else if (tx.type === "Bank Deposit") bankIn += tx.amount;
+        else if (tx.type === "Cash Out" || tx.type === "Bank Withdrawal") expenses += tx.amount;
+      }
+
+      const collections = cashIn + bankIn;
+      const netFlow = collections - expenses;
+      const avgFare = tickets > 0 ? sales / tickets : 0;
+
+      return { tickets, sales, cashIn, bankIn, collections, refunds, expenses, netFlow, avgFare };
+    };
+
+    const curr = computeMetrics(currStart, currEnd);
+    const prev = computeMetrics(prevStart, prevEnd);
+
+    return { currStart, currEnd, prevStart, prevEnd, currLabel, prevLabel, curr, prev };
+  }, [state.tickets, state.transactions, selectedDate, comparePreset, customFrom, customTo, formatDisplayDate]);
+
   const maxMonthlySale = Math.max(...monthlyData.days.map((d) => d.sales), 1);
 
   return (
     <div>
+      <PrintLetterhead
+        title={
+          activeTab === "daily"
+            ? "Daily Operations Report"
+            : activeTab === "monthly"
+            ? "Monthly Revenue & Cash Flow"
+            : activeTab === "compare"
+            ? "Period Comparison Report"
+            : activeTab === "sales"
+            ? "Route-Wise Sales Report"
+            : activeTab === "employees"
+            ? "Staff Collection Report"
+            : "System Audit Trail"
+        }
+        subtitle={
+          activeTab === "daily"
+            ? formatDisplayDate(selectedDate)
+            : activeTab === "monthly"
+            ? `Month: ${selectedMonth}`
+            : activeTab === "compare"
+            ? `${comparison.currLabel} vs ${comparison.prevLabel}`
+            : currentFY
+        }
+      />
+
       <div className="page-header">
         <div>
-          <h1 className="page-title">Reports, Audit Trail &amp; Backup</h1>
+          <h1 className="page-title">Reports</h1>
           <p className="page-subtitle">
-            Daily &amp; monthly summaries, employee-wise collections, printable PDF reports, Excel exports, and data backups
+            {formatDisplayDate(selectedDate)} · {currentFY}
           </p>
         </div>
         <div className="page-actions no-print">
+          <select
+            className="select"
+            style={{ width: "auto", minWidth: 130 }}
+            aria-label="Nepali Fiscal Year"
+            value={selectedFY}
+            onChange={(e) => setSelectedFY(e.target.value)}
+          >
+            <option value="all">All Time</option>
+            <option value={currentFY}>{currentFY}</option>
+            <option value="FY 2082/83">FY 2082/83</option>
+            <option value="FY 2081/82">FY 2081/82</option>
+          </select>
+          <a href={excelHref} className="btn btn-secondary btn-sm">
+            <FileSpreadsheet size={14} /> Excel (.xlsx)
+          </a>
           <button type="button" className="btn btn-primary btn-sm" onClick={() => window.print()}>
-            <Printer size={14} /> Print / Save PDF
+            <Printer size={14} /> Print / PDF
           </button>
         </div>
       </div>
@@ -238,7 +405,14 @@ export default function ReportsPage() {
             className={`tab-btn ${activeTab === "monthly" ? "active" : ""}`}
             onClick={() => setActiveTab("monthly")}
           >
-            <BarChart3 size={15} /> Monthly Report
+            <BarChart3 size={15} /> Monthly
+          </button>
+          <button
+            type="button"
+            className={`tab-btn ${activeTab === "compare" ? "active" : ""}`}
+            onClick={() => setActiveTab("compare")}
+          >
+            <ArrowLeftRight size={15} /> Compare
           </button>
           <button
             type="button"
@@ -269,21 +443,13 @@ export default function ReportsPage() {
         <div className="stack-20">
           <section className="card">
             <div className="card-header">
-              <div>
-                <h2 className="card-title">
-                  Daily Operations &amp; Cash Report — {formatShortDate(selectedDate)}
-                </h2>
-                <p className="card-subtitle">
-                  {state.settings.companyName} · Printable End-of-Day Summary
-                </p>
-              </div>
+              <h2 className="card-title">Daily Report — {formatDisplayDate(selectedDate)}</h2>
               <div className="page-actions no-print">
-                <input
-                  type="date"
-                  className="input"
+                <DateInput
                   style={{ width: "auto" }}
                   value={selectedDate}
-                  onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
+                  alignRight
+                  onChange={(val) => val && setSelectedDate(val)}
                 />
                 <button
                   type="button"
@@ -358,7 +524,7 @@ export default function ReportsPage() {
                     {dailyData.tickets.length === 0 ? (
                       <tr>
                         <td colSpan={9} className="empty-state">
-                          No tickets booked on {formatDDMMYYYY(selectedDate)}.
+                          No tickets booked on {formatDisplayDate(selectedDate)}.
                         </td>
                       </tr>
                     ) : (
@@ -484,7 +650,9 @@ export default function ReportsPage() {
                             }}
                           />
                           <div style={{ fontSize: 11.5, color: "var(--text-muted)", paddingBottom: 6 }}>
-                            {formatShortDate(d.date).replace(/,\s*\d{4}$/, "")}
+                            {calendarMode === "BS"
+                              ? formatBSDate(d.date, true).replace(/,\s*\d{4}$/, "")
+                              : formatShortDate(d.date).replace(/,\s*\d{4}$/, "")}
                           </div>
                         </div>
                       );
@@ -508,7 +676,7 @@ export default function ReportsPage() {
                   <tbody>
                     {monthlyData.days.map((d) => (
                       <tr key={d.date}>
-                        <td style={{ fontWeight: 700 }}>{formatDDMMYYYY(d.date)}</td>
+                        <td style={{ fontWeight: 700 }}>{formatDisplayDate(d.date)}</td>
                         <td className="num">{d.tickets}</td>
                         <td className="num" style={{ fontWeight: 700 }}>{formatNPR(d.sales)}</td>
                         <td className="num" style={{ color: "var(--green-text)" }}>{formatNPR(d.cashIn)}</td>
@@ -524,14 +692,227 @@ export default function ReportsPage() {
         </div>
       )}
 
+      {/* TAB 2B: CUSTOM DATE-RANGE & PERIOD COMPARISON */}
+      {activeTab === "compare" && (
+        <div className="stack-20">
+          <section className="card no-print">
+            <div className="card-body" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+              <div className="dash-mini-tabs" role="tablist" aria-label="Comparison preset">
+                {(
+                  [
+                    { id: "month", label: "This Month vs Last" },
+                    { id: "7d", label: "7 Days" },
+                    { id: "30d", label: "30 Days" },
+                    { id: "custom", label: "Custom" },
+                  ] as const
+                ).map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={comparePreset === p.id}
+                    className={`dash-mini-tab ${comparePreset === p.id ? "active" : ""}`}
+                    onClick={() => setComparePreset(p.id)}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                {comparePreset === "custom" && (
+                  <>
+                    <DateInput
+                      style={{ width: "auto" }}
+                      ariaLabel="From date"
+                      value={customFrom}
+                      onChange={(val) => val && setCustomFrom(val)}
+                    />
+                    <span style={{ color: "var(--text-muted)", fontWeight: 700 }}>→</span>
+                    <DateInput
+                      style={{ width: "auto" }}
+                      ariaLabel="To date"
+                      value={customTo}
+                      alignRight
+                      onChange={(val) => val && setCustomTo(val)}
+                    />
+                  </>
+                )}
+                <a
+                  href={`/api/reports/export?from=${comparison.currStart}&to=${comparison.currEnd}`}
+                  className="btn btn-secondary btn-sm"
+                >
+                  <FileSpreadsheet size={14} /> Export Range
+                </a>
+              </div>
+            </div>
+          </section>
+
+          <section className="kpi-grid" style={{ marginBottom: 0 }}>
+            {(
+              [
+                {
+                  label: "Ticket Sales",
+                  curr: comparison.curr.sales,
+                  prev: comparison.prev.sales,
+                  meta: `${comparison.curr.tickets} vs ${comparison.prev.tickets} tickets`,
+                  invertColor: false,
+                },
+                {
+                  label: "Collections",
+                  curr: comparison.curr.collections,
+                  prev: comparison.prev.collections,
+                  meta: `Prev ${formatNPR(comparison.prev.collections)}`,
+                  invertColor: false,
+                },
+                {
+                  label: "Expenses",
+                  curr: comparison.curr.expenses,
+                  prev: comparison.prev.expenses,
+                  meta: `Prev ${formatNPR(comparison.prev.expenses)}`,
+                  invertColor: true,
+                },
+                {
+                  label: "Net Cash Flow",
+                  curr: comparison.curr.netFlow,
+                  prev: comparison.prev.netFlow,
+                  meta: `Prev ${formatNPR(comparison.prev.netFlow)}`,
+                  invertColor: false,
+                },
+              ] as const
+            ).map((item) => {
+              const delta = pctChange(item.curr, item.prev);
+              const isGood =
+                delta === null || delta === 0
+                  ? null
+                  : item.invertColor
+                  ? delta < 0
+                  : delta > 0;
+              return (
+                <div key={item.label} className="kpi-card">
+                  <div className="kpi-body">
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                      <div className="kpi-label">{item.label}</div>
+                      {delta !== null ? (
+                        <span
+                          className={`badge ${
+                            isGood === null
+                              ? "badge-neutral"
+                              : isGood
+                              ? "badge-green"
+                              : "badge-red"
+                          }`}
+                        >
+                          {delta > 0 ? <TrendingUp size={11} /> : delta < 0 ? <TrendingDown size={11} /> : null}
+                          {delta > 0 ? "+" : ""}
+                          {delta.toFixed(1)}%
+                        </span>
+                      ) : (
+                        <span className="badge badge-blue">New</span>
+                      )}
+                    </div>
+                    <div className="kpi-value">{formatNPR(item.curr)}</div>
+                    <div className="kpi-meta">{item.meta}</div>
+                  </div>
+                </div>
+              );
+            })}
+          </section>
+
+          <section className="card">
+            <div className="card-header">
+              <h2 className="card-title">
+                {comparison.currLabel} vs {comparison.prevLabel}
+              </h2>
+              <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
+                {formatDisplayDate(comparison.currStart)} – {formatDisplayDate(comparison.currEnd)}
+              </span>
+            </div>
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Metric</th>
+                    <th className="num">{comparison.currLabel}</th>
+                    <th className="num">{comparison.prevLabel}</th>
+                    <th className="num">Difference</th>
+                    <th className="num">Change</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(
+                    [
+                      { label: "Tickets Issued", curr: comparison.curr.tickets, prev: comparison.prev.tickets, money: false, invert: false },
+                      { label: "Ticket Sales", curr: comparison.curr.sales, prev: comparison.prev.sales, money: true, invert: false },
+                      { label: "Cash In", curr: comparison.curr.cashIn, prev: comparison.prev.cashIn, money: true, invert: false },
+                      { label: "Bank / Wallet In", curr: comparison.curr.bankIn, prev: comparison.prev.bankIn, money: true, invert: false },
+                      { label: "Total Collections", curr: comparison.curr.collections, prev: comparison.prev.collections, money: true, invert: false },
+                      { label: "Refunds", curr: comparison.curr.refunds, prev: comparison.prev.refunds, money: true, invert: true },
+                      { label: "Expenses (Cash + Bank)", curr: comparison.curr.expenses, prev: comparison.prev.expenses, money: true, invert: true },
+                      { label: "Net Cash Flow", curr: comparison.curr.netFlow, prev: comparison.prev.netFlow, money: true, invert: false },
+                      { label: "Avg Ticket Fare", curr: comparison.curr.avgFare, prev: comparison.prev.avgFare, money: true, invert: false },
+                    ] as const
+                  ).map((row) => {
+                    const diff = row.curr - row.prev;
+                    const pct = pctChange(row.curr, row.prev);
+                    const isGood = pct === null || pct === 0 ? null : row.invert ? pct < 0 : pct > 0;
+                    return (
+                      <tr key={row.label}>
+                        <td style={{ fontWeight: 700 }}>{row.label}</td>
+                        <td className="num" style={{ fontWeight: 700 }}>
+                          {row.money ? formatNPR(row.curr) : row.curr}
+                        </td>
+                        <td className="num" style={{ color: "var(--text-secondary)" }}>
+                          {row.money ? formatNPR(row.prev) : row.prev}
+                        </td>
+                        <td
+                          className="num"
+                          style={{
+                            fontWeight: 700,
+                            color:
+                              diff === 0
+                                ? "var(--text-muted)"
+                                : (row.invert ? diff < 0 : diff > 0)
+                                ? "var(--green-text)"
+                                : "var(--red-text)",
+                          }}
+                        >
+                          {diff > 0 ? "+" : ""}
+                          {row.money ? formatNPR(diff) : diff}
+                        </td>
+                        <td className="num">
+                          {pct !== null ? (
+                            <span
+                              className={`badge ${
+                                isGood === null
+                                  ? "badge-neutral"
+                                  : isGood
+                                  ? "badge-green"
+                                  : "badge-red"
+                              }`}
+                            >
+                              {pct > 0 ? "+" : ""}
+                              {pct.toFixed(1)}%
+                            </span>
+                          ) : (
+                            <span className="badge badge-blue">New</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      )}
+
       {/* TAB 3: TICKET SALES BY ROUTE */}
       {activeTab === "sales" && (
         <section className="card">
           <div className="card-header">
-            <div>
-              <h2 className="card-title">Ticket Sales Report by Route</h2>
-              <p className="card-subtitle">Revenue, collections, and outstanding receivables per corridor</p>
-            </div>
+            <h2 className="card-title">Route Sales</h2>
             <button
               type="button"
               className="btn btn-secondary btn-sm no-print"
@@ -581,12 +962,7 @@ export default function ReportsPage() {
       {activeTab === "employees" && (
         <section className="card">
           <div className="card-header">
-            <div>
-              <h2 className="card-title">Employee-Wise Booking &amp; Payment Collection</h2>
-              <p className="card-subtitle">
-                Separately tracks tickets booked (<strong>Who Booked</strong>) vs. actual money received (<strong>Who Received Payment</strong>)
-              </p>
-            </div>
+            <h2 className="card-title">Staff Collections</h2>
             <button
               type="button"
               className="btn btn-secondary btn-sm no-print"
@@ -655,27 +1031,22 @@ export default function ReportsPage() {
             <div className="card-header">
               <div className="card-title-group">
                 <div className="card-icon-badge">
-                  <ShieldCheck size={18} />
+                  <ShieldCheck size={17} />
                 </div>
-                <div>
-                  <h2 className="card-title">Backup &amp; Restore</h2>
-                  <p className="card-subtitle">
-                    Download a full MongoDB JSON backup snapshot or restore from a previously exported backup file
-                  </p>
-                </div>
+                <h2 className="card-title">Backup &amp; Restore</h2>
               </div>
             </div>
-            <div className="card-body" style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-              <button type="button" className="btn btn-primary" onClick={exportBackupJSON}>
-                <Download size={15} /> Download MongoDB JSON Backup
+            <div className="card-body" style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+              <button type="button" className="btn btn-primary btn-sm" onClick={exportBackupJSON}>
+                <Download size={14} /> Export JSON Backup
               </button>
 
               <button
                 type="button"
-                className="btn btn-secondary"
+                className="btn btn-secondary btn-sm"
                 onClick={() => fileInputRef.current?.click()}
               >
-                <Upload size={15} /> Restore Backup JSON
+                <Upload size={14} /> Restore Backup
               </button>
               <input
                 ref={fileInputRef}
@@ -689,12 +1060,7 @@ export default function ReportsPage() {
 
           <section className="card">
             <div className="card-header">
-              <div>
-                <h2 className="card-title">System Audit History ({state.auditLogs.length})</h2>
-                <p className="card-subtitle">
-                  Tracks every employee creation, edit, payment collection, cash closing, and deletion
-                </p>
-              </div>
+              <h2 className="card-title">Audit Log ({state.auditLogs.length})</h2>
             </div>
             <div className="table-wrap">
               <table className="table">
@@ -742,6 +1108,7 @@ export default function ReportsPage() {
           </section>
         </div>
       )}
+      <PrintFooter />
     </div>
   );
 }

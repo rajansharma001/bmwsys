@@ -6,28 +6,33 @@ import {
   CheckCircle2,
   Clock,
   CreditCard,
+  Edit3,
   Eye,
   HandCoins,
   Landmark,
   QrCode,
   RotateCcw,
   Search,
+  Users,
   Wallet,
   X,
 } from "lucide-react";
 import { useStore } from "@/context/StoreContext";
 import ReceiptModal from "@/components/ReceiptModal";
 import StaffSelect from "@/components/StaffSelect";
-import { formatDDMMYYYY, formatNPR } from "@/lib/format";
+import TablePagination from "@/components/TablePagination";
+import TicketForm from "@/components/TicketForm";
+import { formatNPR } from "@/lib/format";
 import { PaymentMethod, Ticket } from "@/types";
 
-type PaymentTab = "all" | "paid" | "pending" | "partial" | "refund" | "history";
+type PaymentTab = "all" | "paid" | "pending" | "partial" | "refund" | "aging" | "history";
 
 export default function PaymentsPage() {
   const {
     state,
     isSaving,
     selectedDate,
+    formatDisplayDate,
     knownStaff,
     defaultBankAccount,
     recordTicketPayment,
@@ -36,7 +41,9 @@ export default function PaymentsPage() {
 
   const [tab, setTab] = useState<PaymentTab>("all");
   const [query, setQuery] = useState("");
+  const [page, setPage] = useState(1);
   const [receiptTicket, setReceiptTicket] = useState<Ticket | null>(null);
+  const [editingTicket, setEditingTicket] = useState<Ticket | null>(null);
 
   // Collect Payment Modal
   const [collectingTicket, setCollectingTicket] = useState<Ticket | null>(null);
@@ -169,6 +176,70 @@ export default function PaymentsPage() {
       .sort((a, b) => b.dateOfBooking.localeCompare(a.dateOfBooking));
   }, [state.tickets, tab, query]);
 
+  // Credit Aging & Party / Agent Khata (groups unsettled dues by payer/agent)
+  const partyAging = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const refMs = new Date(selectedDate + "T00:00:00Z").getTime();
+    const map = new Map<
+      string,
+      {
+        party: string;
+        contact: string;
+        tickets: Ticket[];
+        totalBilled: number;
+        totalPaid: number;
+        totalDue: number;
+        bucket0_7: number;
+        bucket8_30: number;
+        bucket30Plus: number;
+        oldestTicket: Ticket;
+      }
+    >();
+
+    for (const t of state.tickets) {
+      if (t.paymentStatus === "Paid" || t.paymentStatus === "Refund") continue;
+      const due = Math.max(0, t.rate - t.paidAmount);
+      if (due <= 0) continue;
+
+      const partyName = (t.payingName || t.customerName || "Unknown").trim();
+      const key = partyName.toLowerCase();
+      if (q && !`${partyName} ${t.contactNumber} ${t.ticketNumber}`.toLowerCase().includes(q)) {
+        continue;
+      }
+
+      const bookingMs = new Date(t.dateOfBooking + "T00:00:00Z").getTime();
+      const ageDays = Number.isNaN(bookingMs) ? 0 : Math.max(0, Math.floor((refMs - bookingMs) / 86_400_000));
+
+      const cur = map.get(key) ?? {
+        party: partyName,
+        contact: t.contactNumber || "",
+        tickets: [],
+        totalBilled: 0,
+        totalPaid: 0,
+        totalDue: 0,
+        bucket0_7: 0,
+        bucket8_30: 0,
+        bucket30Plus: 0,
+        oldestTicket: t,
+      };
+      cur.tickets.push(t);
+      if (!cur.contact && t.contactNumber) cur.contact = t.contactNumber;
+      cur.totalBilled += t.rate;
+      cur.totalPaid += t.paidAmount;
+      cur.totalDue += due;
+      if (ageDays <= 7) cur.bucket0_7 += due;
+      else if (ageDays <= 30) cur.bucket8_30 += due;
+      else cur.bucket30Plus += due;
+
+      if (t.dateOfBooking < cur.oldestTicket.dateOfBooking) {
+        cur.oldestTicket = t;
+      }
+      map.set(key, cur);
+    }
+
+    return Array.from(map.values()).sort((a, b) => b.totalDue - a.totalDue);
+  }, [state.tickets, selectedDate, query]);
+
   const paymentHistory = useMemo(() => {
     const q = query.trim().toLowerCase();
     return state.transactions
@@ -189,31 +260,28 @@ export default function PaymentsPage() {
     <div>
       <div className="page-header">
         <div>
-          <h1 className="page-title">Payment &amp; Refund Management</h1>
-          <p className="page-subtitle">
-            Track Paid, Pending, Partial, and Refunded tickets — post collections &amp; refunds cleanly to Cash, Muktinath Bank, or eSewa
-          </p>
+          <h1 className="page-title">Payments &amp; Refunds</h1>
         </div>
       </div>
 
       <section className="kpi-grid">
         <div className="kpi-card">
           <div className="kpi-icon green">
-            <CheckCircle2 size={22} />
+            <CheckCircle2 size={21} />
           </div>
           <div className="kpi-body">
-            <div className="kpi-label">Total Collections</div>
+            <div className="kpi-label">Collected</div>
             <div className="kpi-value">{formatNPR(summary.totalCollected)}</div>
-            <div className="kpi-meta">{summary.paidCount} paid · {summary.refundCount} refunded</div>
+            <div className="kpi-meta">{summary.paidCount} paid</div>
           </div>
         </div>
 
         <div className="kpi-card">
           <div className="kpi-icon amber">
-            <Clock size={22} />
+            <Clock size={21} />
           </div>
           <div className="kpi-body">
-            <div className="kpi-label">Pending Receivables</div>
+            <div className="kpi-label">Pending Dues</div>
             <div className="kpi-value">{formatNPR(summary.pendingDue + summary.partialDue)}</div>
             <div className="kpi-meta">
               {summary.pendingCount} pending · {summary.partialCount} partial
@@ -223,26 +291,26 @@ export default function PaymentsPage() {
 
         <div className="kpi-card">
           <div className="kpi-icon red">
-            <RotateCcw size={22} />
+            <RotateCcw size={21} />
           </div>
           <div className="kpi-body">
-            <div className="kpi-label">Total Refunds Issued</div>
+            <div className="kpi-label">Refunded</div>
             <div className="kpi-value">{formatNPR(summary.totalRefunded)}</div>
-            <div className="kpi-meta">{summary.refundCount} refunded ticket(s)</div>
+            <div className="kpi-meta">{summary.refundCount} tickets</div>
           </div>
         </div>
 
         <div className="kpi-card">
           <div className="kpi-icon blue">
-            <QrCode size={22} />
+            <QrCode size={21} />
           </div>
           <div className="kpi-body">
-            <div className="kpi-label">Cash vs Bank / eSewa</div>
+            <div className="kpi-label">Channel Split</div>
             <div className="kpi-value">
               {formatNPR(summary.cashCollected + summary.bankCollected + summary.digitalCollected)}
             </div>
             <div className="kpi-meta">
-              Cash {formatNPR(summary.cashCollected)} · Bank/QR/eSewa{" "}
+              Cash {formatNPR(summary.cashCollected)} · Digital{" "}
               {formatNPR(summary.bankCollected + summary.digitalCollected)}
             </div>
           </div>
@@ -272,11 +340,14 @@ export default function PaymentsPage() {
           <button type="button" className={`tab-btn ${tab === "partial" ? "active" : ""}`} onClick={() => setTab("partial")}>
             Partially Paid <span className="tab-count">{summary.partialCount}</span>
           </button>
-          <button type="button" className={`tab-btn ${tab === "refund" ? "active" : ""}`} onClick={() => setTab("refund")}>
+          <button type="button" className={`tab-btn ${tab === "refund" ? "active" : ""}`} onClick={() => { setTab("refund"); setPage(1); }}>
             Refund <span className="tab-count">{summary.refundCount}</span>
           </button>
-          <button type="button" className={`tab-btn ${tab === "history" ? "active" : ""}`} onClick={() => setTab("history")}>
-            Payment Ledger <span className="tab-count">{paymentHistory.length}</span>
+          <button type="button" className={`tab-btn ${tab === "aging" ? "active" : ""}`} onClick={() => { setTab("aging"); setPage(1); }}>
+            <Users size={14} /> Credit Aging <span className="tab-count">{partyAging.length}</span>
+          </button>
+          <button type="button" className={`tab-btn ${tab === "history" ? "active" : ""}`} onClick={() => { setTab("history"); setPage(1); }}>
+            Ledger <span className="tab-count">{paymentHistory.length}</span>
           </button>
         </div>
 
@@ -294,7 +365,62 @@ export default function PaymentsPage() {
 
       <section className="card">
         <div className="table-wrap">
-          {tab === "history" ? (
+          {tab === "aging" ? (
+            partyAging.length === 0 ? (
+              <div className="empty-state">
+                <CheckCircle2 size={28} opacity={0.4} />
+                <div className="empty-state-title">No pending party dues</div>
+              </div>
+            ) : (
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Party / Payer</th>
+                    <th className="num">Tickets</th>
+                    <th className="num">0–7 Days</th>
+                    <th className="num">8–30 Days</th>
+                    <th className="num">30+ Days</th>
+                    <th className="num">Total Due</th>
+                    <th style={{ textAlign: "right" }}>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {partyAging.map((p) => (
+                    <tr key={p.party}>
+                      <td>
+                        <div style={{ fontWeight: 700 }}>{p.party}</div>
+                        <div className="mono" style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
+                          {p.contact || "—"}
+                        </div>
+                      </td>
+                      <td className="num">{p.tickets.length}</td>
+                      <td className="num" style={{ color: p.bucket0_7 > 0 ? "var(--text-primary)" : "var(--text-muted)" }}>
+                        {p.bucket0_7 > 0 ? formatNPR(p.bucket0_7) : "—"}
+                      </td>
+                      <td className="num" style={{ color: p.bucket8_30 > 0 ? "var(--amber-text)" : "var(--text-muted)", fontWeight: p.bucket8_30 > 0 ? 700 : 400 }}>
+                        {p.bucket8_30 > 0 ? formatNPR(p.bucket8_30) : "—"}
+                      </td>
+                      <td className="num" style={{ color: p.bucket30Plus > 0 ? "var(--red-text)" : "var(--text-muted)", fontWeight: p.bucket30Plus > 0 ? 700 : 400 }}>
+                        {p.bucket30Plus > 0 ? formatNPR(p.bucket30Plus) : "—"}
+                      </td>
+                      <td className="num" style={{ fontWeight: 800, color: "var(--brand-navy)" }}>
+                        {formatNPR(p.totalDue)}
+                      </td>
+                      <td style={{ textAlign: "right" }}>
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-xs"
+                          onClick={() => openCollectModal(p.oldestTicket)}
+                        >
+                          <HandCoins size={13} /> Collect
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )
+          ) : tab === "history" ? (
             paymentHistory.length === 0 ? (
               <div className="empty-state">
                 <Wallet size={30} opacity={0.4} />
@@ -315,11 +441,11 @@ export default function PaymentsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {paymentHistory.map((tx) => {
+                  {paymentHistory.slice((page - 1) * 25, page * 25).map((tx) => {
                     const isRefund = tx.category === "Customer Refund";
                     return (
                       <tr key={tx.id}>
-                        <td style={{ whiteSpace: "nowrap" }}>{formatDDMMYYYY(tx.date)}</td>
+                        <td style={{ whiteSpace: "nowrap" }}>{formatDisplayDate(tx.date)}</td>
                         <td className="mono" style={{ fontSize: 12 }}>{tx.voucherNo}</td>
                         <td className="mono" style={{ fontWeight: 700, color: "var(--brand-primary)" }}>
                           #{tx.referenceNo || "—"}
@@ -368,7 +494,7 @@ export default function PaymentsPage() {
                     </td>
                   </tr>
                 ) : (
-                  filteredTickets.map((t) => {
+                  filteredTickets.slice((page - 1) * 25, page * 25).map((t) => {
                     const due = t.paymentStatus === "Refund" ? 0 : Math.max(0, t.rate - t.paidAmount);
                     return (
                       <tr key={t.id}>
@@ -377,7 +503,7 @@ export default function PaymentsPage() {
                             #{t.ticketNumber}
                           </div>
                           <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
-                            {formatDDMMYYYY(t.dateOfBooking)}
+                            {formatDisplayDate(t.dateOfBooking)}
                           </div>
                         </td>
                         <td>
@@ -467,6 +593,14 @@ export default function PaymentsPage() {
                             )}
                             <button
                               type="button"
+                              className="action-icon-btn edit"
+                              title="Edit Ticket"
+                              onClick={() => setEditingTicket(t)}
+                            >
+                              <Edit3 size={14} />
+                            </button>
+                            <button
+                              type="button"
                               className="action-icon-btn view"
                               title="View Receipt"
                               onClick={() => setReceiptTicket(t)}
@@ -483,6 +617,14 @@ export default function PaymentsPage() {
             </table>
           )}
         </div>
+        {tab !== "aging" && (
+          <TablePagination
+            totalItems={tab === "history" ? paymentHistory.length : filteredTickets.length}
+            page={page}
+            pageSize={25}
+            onPageChange={setPage}
+          />
+        )}
       </section>
 
       {/* Collect Payment Modal */}
@@ -654,17 +796,16 @@ export default function PaymentsPage() {
                 </div>
 
                 <div className="callout callout-info">
-                  <Landmark size={16} style={{ flexShrink: 0, marginTop: 1 }} />
+                  <Landmark size={15} style={{ flexShrink: 0, marginTop: 1 }} />
                   <span>
-                    Posts ONLY the newly collected <strong>{formatNPR(payAmount)}</strong> to{" "}
+                    Posts <strong>+{formatNPR(payAmount)}</strong> →{" "}
                     <strong>
                       {payMethod === "Cash"
-                        ? "Office Cash Ledger"
+                        ? "Counter Cash"
                         : state.bankAccounts.find((b) => b.id === payBankId)?.name ||
                           defaultBankAccount?.name ||
-                          "Bank Ledger"}
-                    </strong>{" "}
-                    — zero double-counting.
+                          "Bank"}
+                    </strong>
                   </span>
                 </div>
               </div>
@@ -825,6 +966,35 @@ export default function PaymentsPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Ticket Modal */}
+      {editingTicket && (
+        <div
+          className="modal-overlay"
+          onClick={(e) => e.target === e.currentTarget && setEditingTicket(null)}
+        >
+          <div className="modal-card wide">
+            <div className="modal-header">
+              <h2 className="card-title">Edit Ticket — #{editingTicket.ticketNumber}</h2>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setEditingTicket(null)}
+                aria-label="Close"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="modal-body">
+              <TicketForm
+                editingTicket={editingTicket}
+                onSuccess={() => setEditingTicket(null)}
+                onCancelEdit={() => setEditingTicket(null)}
+              />
+            </div>
           </div>
         </div>
       )}

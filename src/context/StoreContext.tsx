@@ -6,6 +6,7 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { usePathname, useRouter } from "next/navigation";
@@ -23,7 +24,15 @@ import {
   TransactionCategory,
   TransactionType,
 } from "@/types";
-import { createId, formatNPR } from "@/lib/format";
+import { createId, formatDDMMYYYY, formatNPR } from "@/lib/format";
+import { formatBSDate } from "@/lib/nepaliDate";
+
+export interface ConfirmDialogOptions {
+  title: string;
+  message: string;
+  confirmLabel?: string;
+  danger?: boolean;
+}
 
 function getTodayIso(): string {
   const now = new Date();
@@ -85,6 +94,7 @@ export interface DailyCashSummary {
   closedBy?: string;
   closedAt?: string;
   isClosed: boolean;
+  isLocked: boolean;
 }
 
 export interface AddTicketInput {
@@ -168,6 +178,9 @@ interface StoreContextValue {
   isSaving: boolean;
   selectedDate: string;
   setSelectedDate: (date: string) => void;
+  calendarMode: "AD" | "BS";
+  toggleCalendarMode: () => void;
+  formatDisplayDate: (isoDate: string) => string;
   knownLocations: string[];
   knownStaff: string[];
   defaultBankAccount: BankAccount | null;
@@ -182,8 +195,10 @@ interface StoreContextValue {
   changePassword: (currentPassword: string, newPassword: string) => Promise<boolean>;
   updateCompanySettings: (settings: AppSettings) => Promise<boolean>;
   addStaff: (input: AddStaffInput) => Promise<boolean>;
+  updateStaff: (id: string, input: AddStaffInput) => Promise<boolean>;
   deleteStaff: (id: string) => Promise<boolean>;
   addLocation: (input: AddLocationInput) => Promise<boolean>;
+  updateLocation: (id: string, input: AddLocationInput) => Promise<boolean>;
   deleteLocation: (id: string) => Promise<boolean>;
   addTicket: (input: AddTicketInput) => Promise<Ticket | null>;
   addTicketsBulk: (
@@ -195,6 +210,7 @@ interface StoreContextValue {
   recordTicketPayment: (ticketId: string, payment: RecordPaymentInput) => Promise<boolean>;
   refundTicket: (ticketId: string, refund: RefundTicketInput) => Promise<boolean>;
   addTransaction: (input: AddTransactionInput) => Promise<boolean>;
+  updateTransaction: (id: string, input: AddTransactionInput) => Promise<boolean>;
   deleteTransaction: (id: string) => Promise<boolean>;
   addBankAccount: (input: AddBankAccountInput) => Promise<boolean>;
   updateBankAccount: (id: string, partial: Partial<AddBankAccountInput>) => Promise<boolean>;
@@ -211,6 +227,7 @@ interface StoreContextValue {
     actualClosingCash: number | null;
     remarks: string;
   }) => Promise<boolean>;
+  toggleCashDayLock: (date: string, isLocked: boolean) => Promise<boolean>;
   exportBackupJSON: () => Promise<void>;
   importBackupJSON: (jsonStr: string) => Promise<boolean>;
   toasts: ToastMessage[];
@@ -218,6 +235,9 @@ interface StoreContextValue {
   dismissToast: (id: string) => void;
   searchModalOpen: boolean;
   setSearchModalOpen: (open: boolean) => void;
+  confirmDialog: ConfirmDialogOptions | null;
+  confirmAction: (opts: ConfirmDialogOptions) => Promise<boolean>;
+  resolveConfirm: (ok: boolean) => void;
 }
 
 const StoreContext = createContext<StoreContextValue | null>(null);
@@ -276,6 +296,56 @@ export function StoreProvider({
   );
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [searchModalOpen, setSearchModalOpen] = useState(false);
+  const [calendarMode, setCalendarMode] = useState<"AD" | "BS">("AD");
+  const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogOptions | null>(null);
+  const confirmResolverRef = useRef<((ok: boolean) => void) | null>(null);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("bmwt_cal_mode");
+      if (saved === "BS") {
+        const id = setTimeout(() => setCalendarMode("BS"), 0);
+        return () => clearTimeout(id);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const toggleCalendarMode = useCallback(() => {
+    setCalendarMode((prev) => {
+      const next = prev === "AD" ? "BS" : "AD";
+      try {
+        window.localStorage.setItem("bmwt_cal_mode", next);
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
+
+  const formatDisplayDate = useCallback(
+    (isoDate: string): string => {
+      if (!isoDate) return "—";
+      return calendarMode === "BS" ? formatBSDate(isoDate) : formatDDMMYYYY(isoDate);
+    },
+    [calendarMode]
+  );
+
+  const confirmAction = useCallback((opts: ConfirmDialogOptions): Promise<boolean> => {
+    return new Promise((resolve) => {
+      confirmResolverRef.current = resolve;
+      setConfirmDialog(opts);
+    });
+  }, []);
+
+  const resolveConfirm = useCallback((ok: boolean) => {
+    setConfirmDialog(null);
+    if (confirmResolverRef.current) {
+      confirmResolverRef.current(ok);
+      confirmResolverRef.current = null;
+    }
+  }, []);
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -387,6 +457,25 @@ export function StoreProvider({
     [pushToast, refreshData]
   );
 
+  const updateStaff = useCallback(
+    async (id: string, input: AddStaffInput): Promise<boolean> => {
+      setIsSaving(true);
+      const res = await apiRequest(`/api/staff/${id}`, {
+        method: "PUT",
+        body: JSON.stringify(input),
+      });
+      setIsSaving(false);
+      if (!res.ok) {
+        pushToast({ type: "error", title: "Update failed", description: res.error });
+        return false;
+      }
+      await refreshData();
+      pushToast({ type: "success", title: `Staff "${input.name}" updated` });
+      return true;
+    },
+    [pushToast, refreshData]
+  );
+
   const deleteStaff = useCallback(
     async (id: string): Promise<boolean> => {
       setIsSaving(true);
@@ -422,6 +511,25 @@ export function StoreProvider({
         title: `Location "${input.name}" added`,
         description: "Now available in From and To destination dropdowns.",
       });
+      return true;
+    },
+    [pushToast, refreshData]
+  );
+
+  const updateLocation = useCallback(
+    async (id: string, input: AddLocationInput): Promise<boolean> => {
+      setIsSaving(true);
+      const res = await apiRequest(`/api/locations/${id}`, {
+        method: "PUT",
+        body: JSON.stringify(input),
+      });
+      setIsSaving(false);
+      if (!res.ok) {
+        pushToast({ type: "error", title: "Update failed", description: res.error });
+        return false;
+      }
+      await refreshData();
+      pushToast({ type: "success", title: `Location "${input.name}" updated` });
       return true;
     },
     [pushToast, refreshData]
@@ -633,6 +741,7 @@ export function StoreProvider({
         closedBy: existingClosing?.closedBy,
         closedAt: existingClosing?.closedAt,
         isClosed: actualClosingCash !== null,
+        isLocked: Boolean(existingClosing?.isLocked),
       };
     },
     [state.dailyClosings, state.transactions]
@@ -845,6 +954,29 @@ export function StoreProvider({
     [pushToast, refreshData]
   );
 
+  const updateTransaction = useCallback(
+    async (id: string, input: AddTransactionInput): Promise<boolean> => {
+      setIsSaving(true);
+      const res = await apiRequest(`/api/transactions/${id}`, {
+        method: "PUT",
+        body: JSON.stringify(input),
+      });
+      setIsSaving(false);
+      if (!res.ok) {
+        pushToast({ type: "error", title: "Update failed", description: res.error });
+        return false;
+      }
+      await refreshData();
+      pushToast({
+        type: "success",
+        title: "Voucher updated",
+        description: `${input.type} · ${formatNPR(input.amount)}`,
+      });
+      return true;
+    },
+    [pushToast, refreshData]
+  );
+
   const deleteTransaction = useCallback(
     async (id: string): Promise<boolean> => {
       setIsSaving(true);
@@ -1014,6 +1146,28 @@ export function StoreProvider({
     [pushToast, refreshData]
   );
 
+  const toggleCashDayLock = useCallback(
+    async (date: string, isLocked: boolean): Promise<boolean> => {
+      setIsSaving(true);
+      const res = await apiRequest("/api/daily-cash", {
+        method: "PATCH",
+        body: JSON.stringify({ date, isLocked }),
+      });
+      setIsSaving(false);
+      if (!res.ok) {
+        pushToast({ type: "error", title: "Lock update failed", description: res.error });
+        return false;
+      }
+      await refreshData();
+      pushToast({
+        type: "info",
+        title: isLocked ? "Cash day locked" : "Cash day unlocked",
+      });
+      return true;
+    },
+    [pushToast, refreshData]
+  );
+
   const exportBackupJSON = useCallback(async () => {
     const res = await apiRequest<Record<string, unknown>>("/api/backup", { method: "GET" });
     if (!res.ok) {
@@ -1068,6 +1222,9 @@ export function StoreProvider({
       isSaving,
       selectedDate,
       setSelectedDate,
+      calendarMode,
+      toggleCalendarMode,
+      formatDisplayDate,
       knownLocations,
       knownStaff,
       defaultBankAccount,
@@ -1082,8 +1239,10 @@ export function StoreProvider({
       changePassword,
       updateCompanySettings,
       addStaff,
+      updateStaff,
       deleteStaff,
       addLocation,
+      updateLocation,
       deleteLocation,
       addTicket,
       addTicketsBulk,
@@ -1092,6 +1251,7 @@ export function StoreProvider({
       recordTicketPayment,
       refundTicket,
       addTransaction,
+      updateTransaction,
       deleteTransaction,
       addBankAccount,
       updateBankAccount,
@@ -1100,6 +1260,7 @@ export function StoreProvider({
       editSystemBalance,
       deleteSystemBalance,
       saveDailyCashClosing,
+      toggleCashDayLock,
       exportBackupJSON,
       importBackupJSON,
       toasts,
@@ -1107,6 +1268,9 @@ export function StoreProvider({
       dismissToast,
       searchModalOpen,
       setSearchModalOpen,
+      confirmDialog,
+      confirmAction,
+      resolveConfirm,
     }),
     [
       state,
@@ -1114,6 +1278,9 @@ export function StoreProvider({
       isLoading,
       isSaving,
       selectedDate,
+      calendarMode,
+      toggleCalendarMode,
+      formatDisplayDate,
       knownLocations,
       knownStaff,
       defaultBankAccount,
@@ -1128,8 +1295,10 @@ export function StoreProvider({
       changePassword,
       updateCompanySettings,
       addStaff,
+      updateStaff,
       deleteStaff,
       addLocation,
+      updateLocation,
       deleteLocation,
       addTicket,
       addTicketsBulk,
@@ -1138,6 +1307,7 @@ export function StoreProvider({
       recordTicketPayment,
       refundTicket,
       addTransaction,
+      updateTransaction,
       deleteTransaction,
       addBankAccount,
       updateBankAccount,
@@ -1146,6 +1316,7 @@ export function StoreProvider({
       editSystemBalance,
       deleteSystemBalance,
       saveDailyCashClosing,
+      toggleCashDayLock,
       exportBackupJSON,
       importBackupJSON,
       toasts,
@@ -1153,6 +1324,9 @@ export function StoreProvider({
       dismissToast,
       searchModalOpen,
       setSearchModalOpen,
+      confirmDialog,
+      confirmAction,
+      resolveConfirm,
     ]
   );
 

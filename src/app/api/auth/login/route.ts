@@ -84,8 +84,8 @@ export async function POST(request: NextRequest) {
     const rateKey = `${ip}:${email}`;
     const ipRateKey = `ip:${ip}`;
 
-    const rate = checkLoginRateLimit(rateKey);
-    const ipRate = checkLoginRateLimit(ipRateKey);
+    const rate = await checkLoginRateLimit(rateKey);
+    const ipRate = await checkLoginRateLimit(ipRateKey);
     if (!rate.allowed || !ipRate.allowed) {
       const retrySec = Math.max(rate.retryAfterSeconds ?? 0, ipRate.retryAfterSeconds ?? 0, 60);
       const msg = `Too many failed login attempts. Try again in ${Math.ceil(
@@ -105,16 +105,16 @@ export async function POST(request: NextRequest) {
       user ? user.passwordHash : dummyHash
     );
     if (!user || !valid) {
-      recordFailedLogin(rateKey);
-      recordFailedLogin(ipRateKey);
+      await recordFailedLogin(rateKey);
+      await recordFailedLogin(ipRateKey);
       const msg = "Invalid email or password. Please check your credentials and try again.";
       return isJson
         ? NextResponse.json({ error: msg }, { status: 401 })
         : redirectWithError(msg, rawEmail, safeNext);
     }
 
-    resetLoginAttempts(rateKey);
-    resetLoginAttempts(ipRateKey);
+    await resetLoginAttempts(rateKey);
+    await resetLoginAttempts(ipRateKey);
 
     const token = await signSessionToken({
       userId: user._id.toString(),

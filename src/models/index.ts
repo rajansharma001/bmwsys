@@ -345,6 +345,7 @@ export interface IDailyCashClosingDoc {
   remarks: string;
   closedBy?: string;
   closedAt?: Date | null;
+  isLocked?: boolean;
 }
 
 const DailyCashClosingSchema = new Schema<IDailyCashClosingDoc>(
@@ -355,6 +356,7 @@ const DailyCashClosingSchema = new Schema<IDailyCashClosingDoc>(
     remarks: { type: String, default: "", trim: true },
     closedBy: { type: String, default: "" },
     closedAt: { type: Date, default: null },
+    isLocked: { type: Boolean, default: false },
   },
   { timestamps: true }
 );
@@ -414,6 +416,9 @@ export interface IAppSettingsDoc {
   key: string;
   companyName: string;
   companyTagline: string;
+  address?: string;
+  phone?: string;
+  panNumber?: string;
 }
 
 const AppSettingsSchema = new Schema<IAppSettingsDoc>({
@@ -426,11 +431,32 @@ const AppSettingsSchema = new Schema<IAppSettingsDoc>({
     type: String,
     default: "Ticket Sales, Payment & Daily Cash Ledger System",
   },
+  address: { type: String, default: "" },
+  phone: { type: String, default: "" },
+  panNumber: { type: String, default: "" },
 });
 
 export const AppSettingsModel: Model<IAppSettingsDoc> =
   (mongoose.models.AppSettings as Model<IAppSettingsDoc>) ||
   mongoose.model<IAppSettingsDoc>("AppSettings", AppSettingsSchema);
+
+// ==================== PERSISTENT LOGIN RATE LIMIT ====================
+export interface ILoginAttemptDoc {
+  _id: mongoose.Types.ObjectId;
+  key: string;
+  count: number;
+  expiresAt: Date;
+}
+
+const LoginAttemptSchema = new Schema<ILoginAttemptDoc>({
+  key: { type: String, required: true, unique: true },
+  count: { type: Number, required: true, default: 1 },
+  expiresAt: { type: Date, required: true, index: { expires: 0 } },
+});
+
+export const LoginAttemptModel: Model<ILoginAttemptDoc> =
+  (mongoose.models.LoginAttempt as Model<ILoginAttemptDoc>) ||
+  mongoose.model<ILoginAttemptDoc>("LoginAttempt", LoginAttemptSchema);
 
 // ==================== ATOMIC SEQUENCE COUNTER ====================
 export interface ICounterDoc {
@@ -565,6 +591,7 @@ export function toDailyCashDTO(doc: IDailyCashClosingDoc): DailyCashClosing {
     remarks: doc.remarks || "",
     closedBy: doc.closedBy || undefined,
     closedAt: doc.closedAt ? new Date(doc.closedAt).toISOString() : undefined,
+    isLocked: Boolean(doc.isLocked),
   };
 }
 
@@ -587,6 +614,9 @@ export function toSettingsDTO(doc: IAppSettingsDoc | null): AppSettings {
     companyTagline:
       doc?.companyTagline ||
       "Ticket Sales, Payment & Daily Cash Ledger System",
+    address: doc?.address || "",
+    phone: doc?.phone || "",
+    panNumber: doc?.panNumber || "",
   };
 }
 

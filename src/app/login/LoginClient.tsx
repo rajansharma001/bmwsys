@@ -175,34 +175,27 @@ export default function LoginClient({
               </div>
             </div>
 
-            <h1 style={{ fontSize: 26, fontWeight: 800, color: "#ffffff", marginTop: 32, lineHeight: 1.25 }}>
-              Ticket Sales, Bank &amp; Daily Cash Ledger
+            <h1 style={{ fontSize: 25, fontWeight: 800, color: "#ffffff", marginTop: 32, lineHeight: 1.25 }}>
+              Ticket &amp; Ledger Desk
             </h1>
-            <p style={{ fontSize: 13.5, color: "#b7cbe6", marginTop: 10, lineHeight: 1.6 }}>
-              Live MongoDB accounting desk for ticket bookings, Muktinath Bank &amp; eSewa
-              ledgers, daily manual system balance, and office cash reconciliation.
+            <p style={{ fontSize: 13.5, color: "#9eb8dc", marginTop: 8, lineHeight: 1.5 }}>
+              Ticket sales, bank &amp; wallet accounts, and daily cash reconciliation.
             </p>
           </div>
 
           <div className="login-security-note">
-            <ShieldCheck size={17} color="#60a5fa" style={{ flexShrink: 0, marginTop: 1 }} />
-            <div>
-              <strong style={{ color: "#e5f0ff", fontSize: 12.5 }}>Secured MongoDB Access</strong>
-              <div style={{ fontSize: 11.5, color: "#98b4db", marginTop: 2 }}>
-                Bcrypt password hashing · Signed JWT authentication · Rate-limited login
-              </div>
+            <ShieldCheck size={16} color="#60a5fa" style={{ flexShrink: 0, marginTop: 1 }} />
+            <div style={{ fontSize: 12, color: "#c9dcf5", fontWeight: 600 }}>
+              Encrypted JWT Session · MongoDB
             </div>
           </div>
         </div>
 
         <div className="login-form-panel">
-          <div style={{ marginBottom: 20 }}>
+          <div style={{ marginBottom: 22 }}>
             <h2 style={{ margin: 0, fontSize: 22, fontWeight: 800, color: "var(--brand-navy)" }}>
-              Administrator Sign In
+              Sign In
             </h2>
-            <p style={{ margin: "4px 0 0", fontSize: 13, color: "var(--text-secondary)" }}>
-              Sign in with your administrator email and password
-            </p>
           </div>
 
           {alert && (

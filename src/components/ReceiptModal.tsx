@@ -5,7 +5,7 @@ import Image from "next/image";
 import { Printer, X, CheckCircle2, Clock } from "lucide-react";
 import { Ticket } from "@/types";
 import { useStore } from "@/context/StoreContext";
-import { formatDDMMYYYY, formatNPR } from "@/lib/format";
+import { formatNPR } from "@/lib/format";
 
 interface ReceiptModalProps {
   ticket: Ticket | null;
@@ -13,7 +13,7 @@ interface ReceiptModalProps {
 }
 
 export default function ReceiptModal({ ticket, onClose }: ReceiptModalProps) {
-  const { state } = useStore();
+  const { state, formatDisplayDate } = useStore();
 
   useEffect(() => {
     if (!ticket) return;
@@ -63,7 +63,9 @@ export default function ReceiptModal({ ticket, onClose }: ReceiptModalProps) {
                 {state.settings.companyName}
               </div>
               <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 2 }}>
-                {state.settings.companyTagline} · Official Ticket Receipt
+                {state.settings.address || state.settings.companyTagline}
+                {state.settings.phone ? ` · ${state.settings.phone}` : ""}
+                {state.settings.panNumber ? ` · PAN: ${state.settings.panNumber}` : ""}
               </div>
               <div style={{ marginTop: 10, display: "flex", justifyContent: "center", gap: 10, alignItems: "center" }}>
                 <span className="mono" style={{ fontWeight: 700, fontSize: 14, color: "var(--brand-primary)" }}>
@@ -102,8 +104,8 @@ export default function ReceiptModal({ ticket, onClose }: ReceiptModalProps) {
                 </span>
               </div>
               <div className="receipt-kv">
-                <span className="receipt-k">Date of Booking</span>
-                <span className="receipt-v">{formatDDMMYYYY(ticket.dateOfBooking)}</span>
+                <span className="receipt-k">Booking Date</span>
+                <span className="receipt-v">{formatDisplayDate(ticket.dateOfBooking)}</span>
               </div>
               <div className="receipt-kv">
                 <span className="receipt-k">Who Booked</span>
@@ -125,7 +127,7 @@ export default function ReceiptModal({ ticket, onClose }: ReceiptModalProps) {
                   {ticket.paymentStatus === "Refund" ? "Date of Refund" : "Date of Payment"}
                 </span>
                 <span className="receipt-v">
-                  {formatDDMMYYYY(ticket.refundDate || ticket.dateOfPayment)}
+                  {formatDisplayDate(ticket.refundDate || ticket.dateOfPayment)}
                 </span>
               </div>
               <div className="receipt-kv">

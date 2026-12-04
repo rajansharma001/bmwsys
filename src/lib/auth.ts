@@ -1,6 +1,8 @@
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { AuthUser } from "@/types";
+import { connectDB } from "@/lib/db";
+import { LoginAttemptModel } from "@/models";
 import {
   SESSION_COOKIE_NAME,
   SESSION_MAX_AGE_SECONDS,
@@ -96,44 +98,57 @@ export async function requireAuth(): Promise<
   return { user, error: null };
 }
 
-// In-memory login brute-force rate limiter
-interface AttemptRecord {
-  count: number;
-  resetAt: number;
-}
-
-const loginAttempts = new Map<string, AttemptRecord>();
+// Persistent MongoDB login brute-force rate limiter (TTL-indexed)
 const MAX_LOGIN_ATTEMPTS = 7;
 const WINDOW_MS = 15 * 60 * 1000;
 
-export function checkLoginRateLimit(key: string): {
+export async function checkLoginRateLimit(key: string): Promise<{
   allowed: boolean;
   retryAfterSeconds?: number;
-} {
-  const now = Date.now();
-  const existing = loginAttempts.get(key);
-  if (!existing || now > existing.resetAt) {
+}> {
+  try {
+    await connectDB();
+    const existing = await LoginAttemptModel.findOne({ key }).lean();
+    if (!existing) return { allowed: true };
+    const now = Date.now();
+    const expiresMs = new Date(existing.expiresAt).getTime();
+    if (now > expiresMs) return { allowed: true };
+    if (existing.count >= MAX_LOGIN_ATTEMPTS) {
+      return {
+        allowed: false,
+        retryAfterSeconds: Math.max(1, Math.ceil((expiresMs - now) / 1000)),
+      };
+    }
+    return { allowed: true };
+  } catch {
     return { allowed: true };
   }
-  if (existing.count >= MAX_LOGIN_ATTEMPTS) {
-    return {
-      allowed: false,
-      retryAfterSeconds: Math.ceil((existing.resetAt - now) / 1000),
-    };
-  }
-  return { allowed: true };
 }
 
-export function recordFailedLogin(key: string): void {
-  const now = Date.now();
-  const existing = loginAttempts.get(key);
-  if (!existing || now > existing.resetAt) {
-    loginAttempts.set(key, { count: 1, resetAt: now + WINDOW_MS });
-  } else {
-    existing.count += 1;
+export async function recordFailedLogin(key: string): Promise<void> {
+  try {
+    await connectDB();
+    const now = new Date();
+    const existing = await LoginAttemptModel.findOne({ key }).lean();
+    if (!existing || now.getTime() > new Date(existing.expiresAt).getTime()) {
+      await LoginAttemptModel.findOneAndUpdate(
+        { key },
+        { $set: { count: 1, expiresAt: new Date(now.getTime() + WINDOW_MS) } },
+        { upsert: true }
+      );
+    } else {
+      await LoginAttemptModel.updateOne({ key }, { $inc: { count: 1 } });
+    }
+  } catch {
+    // non-fatal
   }
 }
 
-export function resetLoginAttempts(key: string): void {
-  loginAttempts.delete(key);
+export async function resetLoginAttempts(key: string): Promise<void> {
+  try {
+    await connectDB();
+    await LoginAttemptModel.deleteOne({ key });
+  } catch {
+    // non-fatal
+  }
 }

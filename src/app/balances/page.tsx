@@ -6,7 +6,6 @@ import {
   Download,
   Edit3,
   History,
-  Info,
   Landmark,
   Plus,
   PlusCircle,
@@ -21,6 +20,7 @@ import {
   X,
 } from "lucide-react";
 import { useStore } from "@/context/StoreContext";
+import { PrintFooter, PrintLetterhead } from "@/components/PrintHeader";
 import {
   exportToCSV,
   formatDateTime,
@@ -28,6 +28,7 @@ import {
   formatNPR,
   formatShortDate,
 } from "@/lib/format";
+import { formatBSDate } from "@/lib/nepaliDate";
 import { BankAccount, BankAccountType, SystemBalanceEntry } from "@/types";
 
 function shouldAutoOpenAddBank(): boolean {
@@ -38,9 +39,10 @@ function shouldAutoOpenAddBank(): boolean {
 export default function BalancesPage() {
   const {
     state,
-    user,
     isSaving,
     selectedDate,
+    calendarMode,
+    formatDisplayDate,
     defaultBankAccount,
     bankAccountSummaries,
     bankSummary,
@@ -52,6 +54,7 @@ export default function BalancesPage() {
     addSystemBalance,
     editSystemBalance,
     deleteSystemBalance,
+    confirmAction,
   } = useStore();
 
   const [activeTab, setActiveTab] = useState<"bank" | "system" | "comparison">("bank");
@@ -71,7 +74,8 @@ export default function BalancesPage() {
   const [bankOpeningDate, setBankOpeningDate] = useState(selectedDate);
   const [bankIsDefault, setBankIsDefault] = useState(false);
 
-  // Manual System Balance Form
+  // Manual System Balance Modal
+  const [sysModalOpen, setSysModalOpen] = useState(false);
   const [sysDate, setSysDate] = useState(selectedDate);
   const [sysAmount, setSysAmount] = useState("");
   const [sysRemarks, setSysRemarks] = useState("");
@@ -265,6 +269,7 @@ export default function BalancesPage() {
     if (ok) {
       setSysAmount("");
       setSysRemarks("");
+      setSysModalOpen(false);
     }
   };
 
@@ -332,12 +337,22 @@ export default function BalancesPage() {
 
   return (
     <div>
+      <PrintLetterhead
+        title={
+          activeTab === "bank"
+            ? bankStatement.title
+            : activeTab === "system"
+            ? "System Balance History"
+            : "Liquidity Summary"
+        }
+        metaRight={[
+          { label: "Closing Balance", value: formatNPR(bankStatement.closingBalance) },
+        ]}
+      />
+
       <div className="page-header">
         <div>
-          <h1 className="page-title">Bank, eSewa &amp; System Balances</h1>
-          <p className="page-subtitle">
-            Manage <strong>Muktinath Bikas Bank</strong>, add extra banks or <strong>eSewa / Khalti</strong> wallets, and track Daily Manual System Balance
-          </p>
+          <h1 className="page-title">Banks &amp; System Balances</h1>
         </div>
         <div className="page-actions no-print">
           <div className="tabs-bar">
@@ -346,27 +361,27 @@ export default function BalancesPage() {
               className={`tab-btn ${activeTab === "bank" ? "active" : ""}`}
               onClick={() => setActiveTab("bank")}
             >
-              <Landmark size={15} /> Bank &amp; eSewa ({state.bankAccounts.length})
+              <Landmark size={15} /> Accounts ({state.bankAccounts.length})
             </button>
             <button
               type="button"
               className={`tab-btn ${activeTab === "system" ? "active" : ""}`}
               onClick={() => setActiveTab("system")}
             >
-              <BookOpenCheck size={15} /> System Balance (Manual)
+              <BookOpenCheck size={15} /> System Balance
             </button>
             <button
               type="button"
               className={`tab-btn ${activeTab === "comparison" ? "active" : ""}`}
               onClick={() => setActiveTab("comparison")}
             >
-              <Wallet size={15} /> Cash vs Bank vs System
+              <Wallet size={15} /> Comparison
             </button>
           </div>
         </div>
       </div>
 
-      {/* TAB 1: BANK & DIGITAL WALLETS (Muktinath + Add Banks / eSewa) */}
+      {/* TAB 1: BANK & DIGITAL WALLETS */}
       {activeTab === "bank" && (
         <div className="stack-20">
           {/* Quick Account Management Strip */}
@@ -374,19 +389,15 @@ export default function BalancesPage() {
             <div className="card-header">
               <div className="card-title-group">
                 <div className="card-icon-badge">
-                  <Landmark size={18} />
+                  <Landmark size={17} />
                 </div>
                 <div>
-                  <h2 className="card-title">Connected Bank &amp; Digital Wallet Accounts</h2>
-                  <p className="card-subtitle">
-                    Combined Balance:{" "}
-                    <strong className="num" style={{ color: "var(--brand-navy)" }}>
+                  <h2 className="card-title">
+                    Bank &amp; Wallet Accounts ·{" "}
+                    <span className="num" style={{ color: "var(--brand-primary)" }}>
                       {formatNPR(bankSummary.closingBalance)}
-                    </strong>{" "}
-                    (Opening {formatNPR(bankSummary.openingBalance)} + Dr.{" "}
-                    {formatNPR(bankSummary.totalDeposits)} − Cr.{" "}
-                    {formatNPR(bankSummary.totalWithdrawals)})
-                  </p>
+                    </span>
+                  </h2>
                 </div>
               </div>
               <div className="page-actions">
@@ -396,7 +407,7 @@ export default function BalancesPage() {
                   className="btn btn-secondary btn-sm"
                   onClick={() => openAddBankModal("eSewa")}
                 >
-                  <Smartphone size={14} color="#108550" /> + Add eSewa
+                  <Smartphone size={14} color="#108550" /> + eSewa
                 </button>
                 <button
                   type="button"
@@ -404,7 +415,7 @@ export default function BalancesPage() {
                   className="btn btn-primary btn-sm"
                   onClick={() => openAddBankModal("Bank")}
                 >
-                  <Plus size={14} /> Add Bank / Wallet
+                  <Plus size={14} /> Add Account
                 </button>
               </div>
             </div>
@@ -422,7 +433,7 @@ export default function BalancesPage() {
                           : "1px solid var(--border-light)",
                         borderRadius: 14,
                         padding: 16,
-                        background: isSelected ? "#f6faff" : "#ffffff",
+                        background: isSelected ? "var(--brand-primary-soft)" : "var(--bg-surface)",
                         display: "flex",
                         flexDirection: "column",
                         gap: 10,
@@ -471,10 +482,14 @@ export default function BalancesPage() {
                               type="button"
                               className="action-icon-btn delete"
                               title="Remove account"
-                              onClick={() => {
-                                if (window.confirm(`Remove "${item.account.name}"?`)) {
-                                  void deleteBankAccount(item.account.id);
-                                }
+                              onClick={async () => {
+                                const ok = await confirmAction({
+                                  title: `Remove "${item.account.name}"?`,
+                                  message: "Deactivate this bank/wallet account from active lists?",
+                                  confirmLabel: "Remove",
+                                  danger: true,
+                                });
+                                if (ok) void deleteBankAccount(item.account.id);
                               }}
                             >
                               <Trash2 size={13} />
@@ -546,7 +561,7 @@ export default function BalancesPage() {
                   }
                 >
                   <option value="all">All Time</option>
-                  <option value="daily">Daily ({formatShortDate(selectedDate)})</option>
+                  <option value="daily">Daily ({formatDisplayDate(selectedDate)})</option>
                   <option value="weekly">Last 7 Days</option>
                   <option value="monthly">This Month</option>
                 </select>
@@ -576,7 +591,7 @@ export default function BalancesPage() {
                 </thead>
                 <tbody>
                   <tr className="ledger-opening-row">
-                    <td>{formatDDMMYYYY(bankStatement.openingDate)}</td>
+                    <td>{formatDisplayDate(bankStatement.openingDate)}</td>
                     <td className="mono">B/F</td>
                     <td>{selectedBankId === "all" ? "All Accounts" : "Selected"}</td>
                     <td>Opening Balance Brought Forward</td>
@@ -587,7 +602,7 @@ export default function BalancesPage() {
                   </tr>
                   {bankStatement.rows.map((row) => (
                     <tr key={row.id}>
-                      <td style={{ whiteSpace: "nowrap" }}>{formatDDMMYYYY(row.date)}</td>
+                      <td style={{ whiteSpace: "nowrap" }}>{formatDisplayDate(row.date)}</td>
                       <td className="mono" style={{ fontSize: 12 }}>{row.voucherNo}</td>
                       <td style={{ fontWeight: 600, fontSize: 12.5 }}>
                         {row.bankAccountName || defaultBankAccount?.name || "Muktinath Bank"}
@@ -625,164 +640,88 @@ export default function BalancesPage() {
         </div>
       )}
 
-      {/* TAB 2: SYSTEM BALANCE (DAILY MANUAL ENTRY) */}
+      {/* TAB 2: SYSTEM BALANCE (DATA-FIRST + MODAL ENTRY) */}
       {activeTab === "system" && (
         <div className="stack-20">
-          <div className="callout callout-info">
-            <Info size={16} style={{ flexShrink: 0, marginTop: 1 }} />
-            <span>
-              <strong>Separate Manual Accounting Record:</strong> System Balance records the actual
-              balance shown in your company&apos;s existing system every day. Stored in MongoDB with
-              historical comparison and edit history, strictly separate from calculated Cash &amp; Bank balances.
-            </span>
-          </div>
-
-          <div className="two-col-grid">
-            <section className="card">
-              <div className="card-header">
-                <div className="card-title-group">
-                  <div className="card-icon-badge">
-                    <PlusCircle size={18} />
-                  </div>
-                  <div>
-                    <h2 className="card-title">Daily Manual System Balance Entry</h2>
-                    <p className="card-subtitle">
-                      Recording as <strong>{user?.name || "Admin"}</strong>
-                    </p>
-                  </div>
+          <section className="card">
+            <div className="card-header">
+              <div className="card-title-group">
+                <div className="card-icon-badge navy">
+                  <TrendingUp size={17} />
+                </div>
+                <div>
+                  <h2 className="card-title">
+                    System Balance Trend ·{" "}
+                    <span className="num" style={{ color: "var(--brand-primary)" }}>
+                      {latestSystemBalance ? formatNPR(latestSystemBalance.amount) : "—"}
+                    </span>
+                  </h2>
                 </div>
               </div>
-              <div className="card-body">
-                <form onSubmit={handleAddSystemBalance} className="stack-14">
-                  <div className="form-grid-2">
-                    <div className="field">
-                      <label className="field-label" htmlFor="sys-date">
-                        Date <span className="field-req">*</span>
-                      </label>
-                      <input
-                        id="sys-date"
-                        type="date"
-                        className="input"
-                        value={sysDate}
-                        onChange={(e) => setSysDate(e.target.value)}
-                        required
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => {
+                  setSysDate(selectedDate);
+                  setSysModalOpen(true);
+                }}
+              >
+                <PlusCircle size={14} /> Record Balance
+              </button>
+            </div>
+            <div className="card-body">
+              {chartPoints.length === 0 ? (
+                <div className="empty-state">No entries</div>
+              ) : (
+                <svg viewBox="0 0 520 170" style={{ width: "100%", height: "auto", maxHeight: 230, display: "block" }}>
+                  <defs>
+                    <linearGradient id="sysArea" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#1a63e0" stopOpacity="0.24" />
+                      <stop offset="100%" stopColor="#1a63e0" stopOpacity="0.01" />
+                    </linearGradient>
+                  </defs>
+                  {[36, 84, 132].map((y) => (
+                    <line key={y} x1="24" y1={y} x2="496" y2={y} stroke="var(--border-light)" strokeDasharray="4 4" />
+                  ))}
+                  {chartPoints.length > 1 && (
+                    <>
+                      <polygon
+                        fill="url(#sysArea)"
+                        points={`${chartPoints[0].x},142 ${chartPoints
+                          .map((p) => `${p.x},${p.y}`)
+                          .join(" ")} ${chartPoints[chartPoints.length - 1].x},142`}
                       />
-                    </div>
-                    <div className="field">
-                      <label className="field-label" htmlFor="sys-amount">
-                        System Balance (Rs.) <span className="field-req">*</span>
-                      </label>
-                      <div className="input-prefix-wrap">
-                        <span className="input-prefix">Rs.</span>
-                        <input
-                          id="sys-amount"
-                          type="number"
-                          min={0}
-                          className="input num"
-                          placeholder="e.g. 72500"
-                          value={sysAmount}
-                          onChange={(e) => setSysAmount(e.target.value)}
-                          required
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="field">
-                    <label className="field-label" htmlFor="sys-remarks">
-                      Remarks / Reference Note
-                    </label>
-                    <input
-                      id="sys-remarks"
-                      type="text"
-                      className="input"
-                      placeholder="e.g. Verified against existing system at EOD"
-                      value={sysRemarks}
-                      onChange={(e) => setSysRemarks(e.target.value)}
-                    />
-                  </div>
-
-                  <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                    <button type="submit" id="save-sys-balance-btn" className="btn btn-primary" disabled={isSaving}>
-                      <Save size={15} /> Save Daily System Balance
-                    </button>
-                  </div>
-                </form>
-              </div>
-            </section>
-
-            <section className="card">
-              <div className="card-header">
-                <div className="card-title-group">
-                  <div className="card-icon-badge navy">
-                    <TrendingUp size={18} />
-                  </div>
-                  <div>
-                    <h2 className="card-title">System Balance Trend</h2>
-                    <p className="card-subtitle">
-                      Latest:{" "}
-                      <strong>
-                        {latestSystemBalance ? formatNPR(latestSystemBalance.amount) : "—"}
-                      </strong>
-                    </p>
-                  </div>
-                </div>
-              </div>
-              <div className="card-body">
-                {chartPoints.length === 0 ? (
-                  <div className="empty-state">No historical entries yet.</div>
-                ) : (
-                  <svg viewBox="0 0 520 170" style={{ width: "100%", height: "auto", display: "block" }}>
-                    <defs>
-                      <linearGradient id="sysArea" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#1a63e0" stopOpacity="0.24" />
-                        <stop offset="100%" stopColor="#1a63e0" stopOpacity="0.01" />
-                      </linearGradient>
-                    </defs>
-                    {[36, 84, 132].map((y) => (
-                      <line key={y} x1="24" y1={y} x2="496" y2={y} stroke="#e2e8f0" strokeDasharray="4 4" />
-                    ))}
-                    {chartPoints.length > 1 && (
-                      <>
-                        <polygon
-                          fill="url(#sysArea)"
-                          points={`${chartPoints[0].x},142 ${chartPoints
-                            .map((p) => `${p.x},${p.y}`)
-                            .join(" ")} ${chartPoints[chartPoints.length - 1].x},142`}
-                        />
-                        <polyline
-                          fill="none"
-                          stroke="#1a63e0"
-                          strokeWidth="3"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          points={chartPoints.map((p) => `${p.x},${p.y}`).join(" ")}
-                        />
-                      </>
-                    )}
-                    {chartPoints.map((p) => (
-                      <g key={p.id}>
-                        <circle cx={p.x} cy={p.y} r="5.5" fill="#ffffff" stroke="#1a63e0" strokeWidth="3" />
-                        <text x={p.x} y={p.y - 12} textAnchor="middle" fontSize="11" fontWeight="700" fill="#0f2547">
-                          {formatNPR(p.amount, false)}
-                        </text>
-                        <text x={p.x} y={160} textAnchor="middle" fontSize="11" fill="#64748b">
-                          {formatShortDate(p.date).replace(/,\s*\d{4}$/, "")}
-                        </text>
-                      </g>
-                    ))}
-                  </svg>
-                )}
-              </div>
-            </section>
-          </div>
+                      <polyline
+                        fill="none"
+                        stroke="var(--brand-primary)"
+                        strokeWidth="3"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        points={chartPoints.map((p) => `${p.x},${p.y}`).join(" ")}
+                      />
+                    </>
+                  )}
+                  {chartPoints.map((p) => (
+                    <g key={p.id}>
+                      <circle cx={p.x} cy={p.y} r="5.5" fill="var(--bg-surface)" stroke="var(--brand-primary)" strokeWidth="3" />
+                      <text x={p.x} y={p.y - 12} textAnchor="middle" fontSize="11" fontWeight="700" fill="var(--brand-navy)">
+                        {formatNPR(p.amount, false)}
+                      </text>
+                      <text x={p.x} y={160} textAnchor="middle" fontSize="11" fill="var(--text-muted)">
+                        {calendarMode === "BS"
+                          ? formatBSDate(p.date, true).replace(/,\s*\d{4}$/, "")
+                          : formatShortDate(p.date).replace(/,\s*\d{4}$/, "")}
+                      </text>
+                    </g>
+                  ))}
+                </svg>
+              )}
+            </div>
+          </section>
 
           <section className="card">
             <div className="card-header">
-              <div>
-                <h2 className="card-title">Date-Wise System Balance History</h2>
-                <p className="card-subtitle">Previous-day comparison &amp; permanent correction log</p>
-              </div>
+              <h2 className="card-title">History ({systemHistory.desc.length})</h2>
             </div>
             <div className="table-wrap">
               <table className="table">
@@ -802,7 +741,7 @@ export default function BalancesPage() {
                     <React.Fragment key={entry.id}>
                       <tr>
                         <td style={{ fontWeight: 700, whiteSpace: "nowrap" }}>
-                          {formatDDMMYYYY(entry.date)}
+                          {formatDisplayDate(entry.date)}
                         </td>
                         <td className="num" style={{ fontWeight: 800, color: "var(--brand-navy)", fontSize: 14 }}>
                           {formatNPR(entry.amount)}
@@ -858,10 +797,14 @@ export default function BalancesPage() {
                               type="button"
                               className="action-icon-btn delete"
                               title="Delete entry"
-                              onClick={() => {
-                                if (window.confirm(`Delete system balance for ${formatDDMMYYYY(entry.date)}?`)) {
-                                  void deleteSystemBalance(entry.id);
-                                }
+                              onClick={async () => {
+                                const ok = await confirmAction({
+                                  title: "Delete System Balance?",
+                                  message: `Delete manual system balance entry for ${formatDisplayDate(entry.date)}?`,
+                                  confirmLabel: "Delete",
+                                  danger: true,
+                                });
+                                if (ok) void deleteSystemBalance(entry.id);
                               }}
                             >
                               <Trash2 size={14} />
@@ -871,9 +814,9 @@ export default function BalancesPage() {
                       </tr>
                       {expandedHistoryId === entry.id && entry.editHistory.length > 0 && (
                         <tr>
-                          <td colSpan={7} style={{ background: "#f8fbff", padding: "12px 20px" }}>
+                          <td colSpan={7} style={{ background: "var(--bg-subtle)", padding: "12px 20px" }}>
                             <div style={{ fontSize: 12, fontWeight: 700, color: "var(--brand-navy)", marginBottom: 8 }}>
-                              Correction / Edit History for {formatDDMMYYYY(entry.date)}
+                              Correction / Edit History for {formatDisplayDate(entry.date)}
                             </div>
                             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                               {entry.editHistory.map((h, i) => (
@@ -910,7 +853,7 @@ export default function BalancesPage() {
               <div className="card-body">
                 <span className="badge badge-teal">Auto-Calculated</span>
                 <h3 style={{ margin: "10px 0 4px", fontSize: 15, color: "var(--text-secondary)" }}>
-                  Counter Cash Balance ({formatShortDate(selectedDate)})
+                  Counter Cash Balance ({formatDisplayDate(selectedDate)})
                 </h3>
                 <div className="num" style={{ fontSize: 28, fontWeight: 800, color: "var(--brand-navy)" }}>
                   {formatNPR(todayCash.expectedClosingCash)}
@@ -951,7 +894,7 @@ export default function BalancesPage() {
             <div className="card-body">
               <div className="formula-box">
                 <div className="formula-row">
-                  <span>Office Counter Cash ({formatDDMMYYYY(selectedDate)})</span>
+                  <span>Office Counter Cash ({formatDisplayDate(selectedDate)})</span>
                   <strong className="num">{formatNPR(todayCash.expectedClosingCash)}</strong>
                 </div>
                 {bankAccountSummaries.map((b) => (
@@ -1170,7 +1113,7 @@ export default function BalancesPage() {
             <div className="modal-header">
               <div>
                 <h2 className="card-title">
-                  Edit Manual System Balance — {formatDDMMYYYY(editingEntry.date)}
+                  Edit Manual System Balance — {formatDisplayDate(editingEntry.date)}
                 </h2>
                 <p className="card-subtitle">
                   Current value: {formatNPR(editingEntry.amount)} · Logged permanently in Edit History
@@ -1235,6 +1178,92 @@ export default function BalancesPage() {
           </div>
         </div>
       )}
+
+      {/* Record System Balance Modal */}
+      {sysModalOpen && (
+        <div
+          className="modal-overlay"
+          onClick={(e) => e.target === e.currentTarget && setSysModalOpen(false)}
+        >
+          <div className="modal-card">
+            <div className="modal-header">
+              <h2 className="card-title">Record System Balance</h2>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setSysModalOpen(false)}
+                aria-label="Close"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <form onSubmit={handleAddSystemBalance}>
+              <div className="modal-body stack-14">
+                <div className="form-grid-2">
+                  <div className="field">
+                    <label className="field-label" htmlFor="sys-date">
+                      Date <span className="field-req">*</span>
+                    </label>
+                    <input
+                      id="sys-date"
+                      type="date"
+                      className="input"
+                      value={sysDate}
+                      onChange={(e) => setSysDate(e.target.value)}
+                      required
+                    />
+                  </div>
+                  <div className="field">
+                    <label className="field-label" htmlFor="sys-amount">
+                      Amount (Rs.) <span className="field-req">*</span>
+                    </label>
+                    <div className="input-prefix-wrap">
+                      <span className="input-prefix">Rs.</span>
+                      <input
+                        id="sys-amount"
+                        type="number"
+                        min={0}
+                        className="input num"
+                        placeholder="0"
+                        value={sysAmount}
+                        onChange={(e) => setSysAmount(e.target.value)}
+                        required
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="field">
+                  <label className="field-label" htmlFor="sys-remarks">
+                    Remarks
+                  </label>
+                  <input
+                    id="sys-remarks"
+                    type="text"
+                    className="input"
+                    placeholder="Optional note"
+                    value={sysRemarks}
+                    onChange={(e) => setSysRemarks(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="modal-footer">
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setSysModalOpen(false)}
+                >
+                  Cancel
+                </button>
+                <button type="submit" id="save-sys-balance-btn" className="btn btn-primary" disabled={isSaving}>
+                  <Save size={15} /> Save
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      <PrintFooter />
     </div>
   );
 }

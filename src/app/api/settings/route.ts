@@ -7,6 +7,9 @@ import { AppSettingsModel, AuditLogModel, toSettingsDTO } from "@/models";
 const settingsSchema = z.object({
   companyName: z.string().trim().min(2, "Company name is required.").max(140),
   companyTagline: z.string().trim().max(200).optional().default(""),
+  address: z.string().trim().max(240).optional().default(""),
+  phone: z.string().trim().max(60).optional().default(""),
+  panNumber: z.string().trim().max(40).optional().default(""),
 });
 
 export async function PUT(request: NextRequest) {
@@ -30,6 +33,9 @@ export async function PUT(request: NextRequest) {
         $set: {
           companyName: parsed.data.companyName,
           companyTagline: parsed.data.companyTagline,
+          address: parsed.data.address,
+          phone: parsed.data.phone,
+          panNumber: parsed.data.panNumber,
         },
       },
       { upsert: true, returnDocument: "after" }

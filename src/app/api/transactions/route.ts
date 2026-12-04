@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import mongoose from "mongoose";
 import { requireAuth } from "@/lib/auth";
+import { checkCashDayLocked } from "@/lib/cashLock";
 import { connectDB } from "@/lib/db";
 import { transactionInputSchema } from "@/lib/validators";
 import {
@@ -12,15 +13,42 @@ import {
 } from "@/models";
 import { formatNPR } from "@/lib/format";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   const auth = await requireAuth();
   if (auth.error) return auth.error;
 
   await connectDB();
-  const txns = await TransactionModel.find({})
-    .sort({ date: -1, createdAt: -1 })
-    .lean();
-  return NextResponse.json({ transactions: txns.map(toTransactionDTO) });
+  const params = request.nextUrl.searchParams;
+  const ledger = params.get("ledger");
+  const date = params.get("date");
+  const from = params.get("from");
+  const to = params.get("to");
+  const page = Number(params.get("page") || 0);
+  const limit = Math.min(200, Math.max(0, Number(params.get("limit") || 0)));
+
+  const filter: Record<string, unknown> = {};
+  if (ledger && ["Cash", "Bank", "Transfer"].includes(ledger)) filter.ledger = ledger;
+  if (date) filter.date = date;
+  else if (from || to) {
+    const range: Record<string, string> = {};
+    if (from) range.$gte = from;
+    if (to) range.$lte = to;
+    filter.date = range;
+  }
+
+  let query = TransactionModel.find(filter).sort({ date: -1, createdAt: -1 });
+  if (page > 0 && limit > 0) {
+    query = query.skip((page - 1) * limit).limit(limit);
+  }
+  const [txns, total] = await Promise.all([
+    query.lean(),
+    page > 0 && limit > 0 ? TransactionModel.countDocuments(filter) : Promise.resolve(-1),
+  ]);
+
+  return NextResponse.json({
+    transactions: txns.map(toTransactionDTO),
+    ...(total >= 0 ? { total, page, limit } : {}),
+  });
 }
 
 export async function POST(request: NextRequest) {
@@ -45,6 +73,13 @@ export async function POST(request: NextRequest) {
         : input.type === "Cash to Bank Transfer"
         ? "Transfer"
         : "Bank";
+
+    if (ledger === "Cash" || ledger === "Transfer") {
+      const lockErr = await checkCashDayLocked(input.date);
+      if (lockErr) {
+        return NextResponse.json({ error: lockErr }, { status: 423 });
+      }
+    }
 
     let bankAccountId: mongoose.Types.ObjectId | null = null;
     let bankAccountName = "";

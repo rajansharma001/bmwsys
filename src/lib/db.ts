@@ -48,3 +48,32 @@ export async function connectDB(): Promise<typeof mongoose> {
     throw err;
   }
 }
+
+/**
+ * Runs a callback inside a MongoDB transaction when supported (Atlas / replica set),
+ * falling back gracefully to non-transactional execution on standalone instances.
+ */
+export async function withMongoTransaction<T>(
+  work: (session: mongoose.ClientSession | null) => Promise<T>
+): Promise<T> {
+  await connectDB();
+  const session = await mongoose.startSession();
+  try {
+    let result!: T;
+    await session.withTransaction(async () => {
+      result = await work(session);
+    });
+    return result;
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (
+      msg.includes("Transaction numbers are only allowed on a replica set") ||
+      msg.includes("does not support transactions")
+    ) {
+      return await work(null);
+    }
+    throw err;
+  } finally {
+    await session.endSession();
+  }
+}

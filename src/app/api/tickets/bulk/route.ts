@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import mongoose from "mongoose";
 import { requireAuth } from "@/lib/auth";
+import { checkCashDayLocked } from "@/lib/cashLock";
 import { connectDB } from "@/lib/db";
 import { bulkTicketsInputSchema } from "@/lib/validators";
 import {
@@ -121,6 +122,20 @@ export async function POST(request: NextRequest) {
         },
         { status: 409 }
       );
+    }
+
+    // 1b. Enforce closed-day cash lock for any cash rows in the batch before writing anything
+    const cashDates = new Set<string>();
+    for (const row of rows) {
+      if (row.paymentStatus !== "Pending" && row.paymentMethod === "Cash") {
+        cashDates.add(row.dateOfPayment || row.dateOfBooking);
+      }
+    }
+    for (const dt of cashDates) {
+      const lockErr = await checkCashDayLocked(dt);
+      if (lockErr) {
+        return NextResponse.json({ error: lockErr }, { status: 423 });
+      }
     }
 
     // 2. Load active bank accounts once for fast lookup
