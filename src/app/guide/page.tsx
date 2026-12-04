@@ -6,446 +6,466 @@ import {
   ArrowLeftRight,
   ArrowRight,
   BarChart3,
-  BookOpen,
-  CheckCircle2,
+  Calendar,
   CreditCard,
-  Keyboard,
+  Edit3,
+  Eye,
+  FileSpreadsheet,
   Landmark,
-  LayoutDashboard,
   Lock,
   Moon,
+  Printer,
   Rocket,
-  ShieldCheck,
-  Sparkles,
+  Search,
   Ticket,
+  Trash2,
   Vault,
 } from "lucide-react";
 
-type GuideSection =
-  | "all"
-  | "start"
-  | "tickets"
-  | "payments"
-  | "ledger"
-  | "cash"
-  | "balances"
-  | "reports";
+type TopicId = "start" | "tickets" | "payments" | "ledger" | "cash" | "reports";
 
-const SECTION_TABS: Array<{ id: GuideSection; label: string }> = [
-  { id: "all", label: "Everything" },
-  { id: "start", label: "1. First Setup" },
-  { id: "tickets", label: "2. Tickets" },
-  { id: "payments", label: "3. Payments" },
-  { id: "ledger", label: "4. Ledger" },
-  { id: "cash", label: "5. Daily Cash" },
-  { id: "balances", label: "6. Banks" },
-  { id: "reports", label: "7. Reports" },
+const TOPICS: Array<{
+  id: TopicId;
+  label: string;
+  sub: string;
+  icon: React.ComponentType<{ size?: number }>;
+}> = [
+  { id: "start", label: "Start Here", sub: "First 2 mins", icon: Rocket },
+  { id: "tickets", label: "Tickets", sub: "Book & edit", icon: Ticket },
+  { id: "payments", label: "Payments", sub: "Dues & refunds", icon: CreditCard },
+  { id: "ledger", label: "Ledger", sub: "Money in/out", icon: ArrowLeftRight },
+  { id: "cash", label: "Daily Cash", sub: "Count & lock", icon: Vault },
+  { id: "reports", label: "Reports", sub: "Print & Excel", icon: BarChart3 },
 ];
 
 export default function UserGuidePage() {
-  const [section, setSection] = useState<GuideSection>("all");
-
-  const show = (id: Exclude<GuideSection, "all">) =>
-    section === "all" || section === id;
+  const [topic, setTopic] = useState<TopicId>("start");
 
   return (
-    <div className="stack-20">
-      {/* Header */}
-      <div className="page-header" style={{ marginBottom: 4 }}>
+    <div className="guide-shell">
+      {/* Clean Hero */}
+      <section className="guide-hero">
         <div>
-          <h1 className="page-title">How to Use This App</h1>
-          <p className="page-subtitle">
-            Simple step-by-step guide — no confusing accounting jargon.
+          <h1 className="guide-hero-title">How to Use This App</h1>
+          <p className="guide-hero-sub">
+            Pick a topic below. Short steps, real examples, zero confusing words.
           </p>
         </div>
-        <div className="page-actions">
-          <Link href="/" className="btn btn-secondary btn-sm">
-            <LayoutDashboard size={14} /> Dashboard
-          </Link>
-          <Link href="/tickets?tab=entry" className="btn btn-primary btn-sm">
-            <Ticket size={14} /> Book a Ticket
-          </Link>
-        </div>
-      </div>
+        <Link href="/tickets?tab=entry" className="btn btn-primary btn-sm">
+          <Ticket size={14} /> Book a Ticket
+        </Link>
+      </section>
 
-      {/* Section Filter Tabs */}
-      <div className="tabs-bar" role="tablist" aria-label="Guide topics">
-        {SECTION_TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={section === t.id}
-            className={`tab-btn ${section === t.id ? "active" : ""}`}
-            onClick={() => setSection(t.id)}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Daily Routine Cheat Sheet (Always visible on "Everything") */}
-      {section === "all" && (
-        <section className="card">
-          <div className="card-header">
-            <div className="card-title-group">
-              <div className="card-icon-badge">
-                <Rocket size={17} />
-              </div>
-              <h2 className="card-title">Your Daily 4-Step Routine</h2>
-            </div>
-          </div>
-          <div className="card-body">
-            <div className="form-grid-4">
-              <div className="dash-metric-tile">
-                <div className="dash-metric-label">1. Morning</div>
-                <div style={{ fontWeight: 700, fontSize: 13.5, marginTop: 4, color: "var(--brand-navy)" }}>
-                  Check Opening Cash
-                </div>
-                <p style={{ margin: "4px 0 0", fontSize: 12.5, color: "var(--text-secondary)" }}>
-                  Open <strong>Daily Cash</strong>. Yesterday&apos;s closing cash carries forward automatically.
-                </p>
-              </div>
-              <div className="dash-metric-tile">
-                <div className="dash-metric-label">2. All Day</div>
-                <div style={{ fontWeight: 700, fontSize: 13.5, marginTop: 4, color: "var(--brand-navy)" }}>
-                  Enter Tickets &amp; Expenses
-                </div>
-                <p style={{ margin: "4px 0 0", fontSize: 12.5, color: "var(--text-secondary)" }}>
-                  Record tickets in <strong>Tickets</strong> and fuel/office expenses in <strong>Ledger</strong>.
-                </p>
-              </div>
-              <div className="dash-metric-tile">
-                <div className="dash-metric-label">3. Evening</div>
-                <div style={{ fontWeight: 700, fontSize: 13.5, marginTop: 4, color: "var(--brand-navy)" }}>
-                  Count &amp; Lock Cash
-                </div>
-                <p style={{ margin: "4px 0 0", fontSize: 12.5, color: "var(--text-secondary)" }}>
-                  Count physical money in the drawer, click <strong>Close Day</strong> in Daily Cash, and lock it.
-                </p>
-              </div>
-              <div className="dash-metric-tile">
-                <div className="dash-metric-label">4. Weekly</div>
-                <div style={{ fontWeight: 700, fontSize: 13.5, marginTop: 4, color: "var(--brand-navy)" }}>
-                  Download Backup
-                </div>
-                <p style={{ margin: "4px 0 0", fontSize: 12.5, color: "var(--text-secondary)" }}>
-                  Go to <strong>Reports → Audit &amp; Backup</strong> and click <strong>Export JSON Backup</strong>.
-                </p>
-              </div>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* 1. FIRST SETUP & TOPBAR */}
-      {show("start") && (
-        <section className="card">
-          <div className="card-header">
-            <div className="card-title-group">
-              <div className="card-icon-badge navy">
-                <Sparkles size={17} />
-              </div>
-              <h2 className="card-title">1. First-Time Setup &amp; Useful Buttons</h2>
-            </div>
-            <Link href="/tickets?tab=locations" className="btn btn-ghost btn-sm" style={{ color: "var(--brand-primary)" }}>
-              Open Setup <ArrowRight size={14} />
-            </Link>
-          </div>
-          <div className="card-body stack-14">
-            <div className="two-col-grid">
-              <div className="formula-box">
-                <div style={{ fontWeight: 800, fontSize: 14, color: "var(--brand-navy)", marginBottom: 8 }}>
-                  Do these 3 things once when starting
-                </div>
-                <ol style={{ margin: 0, paddingLeft: 18, display: "flex", flexDirection: "column", gap: 8, fontSize: 13, color: "var(--text-secondary)" }}>
-                  <li>
-                    <strong>Add Cities / Routes:</strong> Go to <strong>Tickets → Routes</strong> and add your cities (e.g., Nepalgunj, Kathmandu, Pokhara). You can edit or remove them anytime.
-                  </li>
-                  <li>
-                    <strong>Add Your Team:</strong> Go to <strong>Tickets → Staff</strong> and add everyone who books tickets or collects money. Their names show up in dropdowns so you know who handled each ticket.
-                  </li>
-                  <li>
-                    <strong>Set Company Info:</strong> Click your name in the top-right corner → <strong>Company Settings</strong> to save your company name, address, phone, and PAN number. This prints automatically on customer receipts.
-                  </li>
-                </ol>
-              </div>
-
-              <div className="formula-box">
-                <div style={{ fontWeight: 800, fontSize: 14, color: "var(--brand-navy)", marginBottom: 8 }}>
-                  Handy buttons in the Top Bar
-                </div>
-                <div style={{ display: "flex", flexDirection: "column", gap: 9, fontSize: 13, color: "var(--text-secondary)" }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <Keyboard size={15} color="var(--brand-primary)" />
-                    <span><strong>Ctrl + K:</strong> Instant search for any ticket number, passenger name, or voucher from any page.</span>
-                  </div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <Moon size={15} color="var(--brand-primary)" />
-                    <span><strong>Moon / Sun Icon:</strong> Switch between Light Mode and Dark Mode (great for evening shifts).</span>
-                  </div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <BookOpen size={15} color="var(--brand-primary)" />
-                    <span><strong>AD / BS Button:</strong> Switch dates across the entire app between English (AD) and Nepali Bikram Sambat (BS).</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* 2. TICKETS */}
-      {show("tickets") && (
-        <section className="card">
-          <div className="card-header">
-            <div className="card-title-group">
-              <div className="card-icon-badge">
-                <Ticket size={17} />
-              </div>
-              <h2 className="card-title">2. How to Book, Edit &amp; Paste Tickets</h2>
-            </div>
-            <Link href="/tickets?tab=entry" className="btn btn-ghost btn-sm" style={{ color: "var(--brand-primary)" }}>
-              Go to Tickets <ArrowRight size={14} />
-            </Link>
-          </div>
-          <div className="card-body stack-14">
-            <div className="two-col-grid">
-              <div className="formula-box">
-                <div style={{ fontWeight: 800, fontSize: 14, color: "var(--brand-navy)", marginBottom: 8 }}>
-                  Fastest way to book a ticket (5 seconds)
-                </div>
-                <ol style={{ margin: 0, paddingLeft: 18, display: "flex", flexDirection: "column", gap: 7, fontSize: 13, color: "var(--text-secondary)" }}>
-                  <li>Click <strong>+ New Ticket</strong> at the top.</li>
-                  <li>Type the <strong>Passenger Name</strong> (and phone if you have it). The Ticket No. is auto-generated for you.</li>
-                  <li>Click a <strong>Quick Route</strong> chip (like <em>Nepalgunj → Kathmandu · 1,800</em>) — it fills From, To, and Fare in 1 click!</li>
-                  <li>Pick Status (<strong>Paid</strong>, <strong>Pending</strong>, <strong>Partial</strong>, or <strong>Refund</strong>) and Method (<strong>Cash</strong>, <strong>Bank</strong>, <strong>QR</strong>, or <strong>eSewa</strong>).</li>
-                  <li>Hit <strong>Save &amp; Next</strong> (or press <strong>Ctrl + Enter</strong>) to immediately book the next ticket, or <strong>Save &amp; List</strong> when done.</li>
-                </ol>
-              </div>
-
-              <div className="formula-box">
-                <div style={{ fontWeight: 800, fontSize: 14, color: "var(--brand-navy)", marginBottom: 8 }}>
-                  What each Payment Status does automatically
-                </div>
-                <div style={{ display: "flex", flexDirection: "column", gap: 8, fontSize: 13, color: "var(--text-secondary)" }}>
-                  <div><span className="badge badge-paid">Paid</span> Adds the full fare straight into Cash or your chosen Bank/eSewa ledger.</div>
-                  <div><span className="badge badge-pending">Pending</span> Saves the ticket as unpaid (Rs. 0 added to Cash/Bank until you collect it later).</div>
-                  <div><span className="badge badge-partial">Partially Paid</span> Adds ONLY the partial amount paid today, and tracks the remaining due.</div>
-                  <div><span className="badge badge-red">Refund</span> Takes the refund amount out of Cash or Bank so your balances stay accurate.</div>
-                </div>
-              </div>
-            </div>
-
-            <div className="callout callout-info">
-              <Sparkles size={15} style={{ flexShrink: 0, marginTop: 1 }} />
-              <span>
-                <strong>Tip:</strong> Made a mistake? Click the <strong>green pencil (Edit)</strong> icon on any ticket in the list to fix it right in a popup. Need to enter 20+ tickets from Excel? Use the <strong>Bulk Paste</strong> tab!
+      {/* 6 Visual Topic Cards */}
+      <nav className="guide-nav-grid" aria-label="Guide chapters">
+        {TOPICS.map((item) => {
+          const Icon = item.icon;
+          const active = topic === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              className={`guide-nav-card ${active ? "active" : ""}`}
+              onClick={() => setTopic(item.id)}
+            >
+              <span className="guide-nav-icon">
+                <Icon size={17} />
               </span>
+              <div>
+                <div className="guide-nav-label">{item.label}</div>
+                <div style={{ fontSize: 11.5, color: "var(--text-muted)" }}>{item.sub}</div>
+              </div>
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* CHAPTER 1: START HERE */}
+      {topic === "start" && (
+        <section className="card">
+          <div className="card-header">
+            <h2 className="card-title">First-Time Setup (Takes 2 Minutes)</h2>
+            <Link href="/tickets?tab=locations" className="btn btn-primary btn-xs">
+              Open Setup <ArrowRight size={13} />
+            </Link>
+          </div>
+          <div className="card-body stack-20">
+            <div className="guide-steps">
+              <div className="guide-step">
+                <span className="guide-step-num">1</span>
+                <div>
+                  <div className="guide-step-title">Add your cities (Routes)</div>
+                  <div className="guide-step-desc">
+                    Go to <strong>Tickets → Routes</strong> and add cities like Nepalgunj, Kathmandu, Pokhara.
+                  </div>
+                </div>
+              </div>
+              <div className="guide-step">
+                <span className="guide-step-num">2</span>
+                <div>
+                  <div className="guide-step-title">Add your staff names</div>
+                  <div className="guide-step-desc">
+                    Go to <strong>Tickets → Staff</strong> and add everyone who books tickets or takes cash.
+                  </div>
+                </div>
+              </div>
+              <div className="guide-step">
+                <span className="guide-step-num">3</span>
+                <div>
+                  <div className="guide-step-title">Add your company info for printing</div>
+                  <div className="guide-step-desc">
+                    Click your name (top-right) → <strong>Company Settings</strong> to add address, phone &amp; PAN.
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <div style={{ fontSize: 12, fontWeight: 800, textTransform: "uppercase", color: "var(--text-muted)", marginBottom: 10 }}>
+                Top Bar Shortcuts
+              </div>
+              <div className="guide-key-grid">
+                <div className="guide-key-item">
+                  <span className="guide-key-badge mono">Ctrl+K</span>
+                  <div>
+                    <div className="guide-step-title">Quick Search</div>
+                    <div className="guide-step-desc">Find any ticket or voucher from any screen.</div>
+                  </div>
+                </div>
+                <div className="guide-key-item">
+                  <span className="guide-key-badge">
+                    <Moon size={15} />
+                  </span>
+                  <div>
+                    <div className="guide-step-title">Dark / Light Mode</div>
+                    <div className="guide-step-desc">Easy on the eyes during evening shifts.</div>
+                  </div>
+                </div>
+                <div className="guide-key-item">
+                  <span className="guide-key-badge">AD/BS</span>
+                  <div>
+                    <div className="guide-step-title">English &amp; Nepali Dates</div>
+                    <div className="guide-step-desc">Switches every date and calendar in the app.</div>
+                  </div>
+                </div>
+                <div className="guide-key-item">
+                  <span className="guide-key-badge">
+                    <Calendar size={15} />
+                  </span>
+                  <div>
+                    <div className="guide-step-title">Calendar Picker</div>
+                    <div className="guide-step-desc">Click any date box to pick from the calendar.</div>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </section>
       )}
 
-      {/* 3. PAYMENTS & CREDIT AGING */}
-      {show("payments") && (
+      {/* CHAPTER 2: TICKETS */}
+      {topic === "tickets" && (
         <section className="card">
           <div className="card-header">
-            <div className="card-title-group">
-              <div className="card-icon-badge amber">
-                <CreditCard size={17} />
-              </div>
-              <h2 className="card-title">3. Collecting Due Money &amp; Giving Refunds</h2>
-            </div>
-            <Link href="/payments" className="btn btn-ghost btn-sm" style={{ color: "var(--brand-primary)" }}>
-              Go to Payments <ArrowRight size={14} />
+            <h2 className="card-title">How to Book a Ticket in 5 Seconds</h2>
+            <Link href="/tickets?tab=entry" className="btn btn-primary btn-xs">
+              Open Tickets <ArrowRight size={13} />
             </Link>
           </div>
-          <div className="card-body stack-14">
+          <div className="card-body stack-20">
+            <div className="guide-steps">
+              <div className="guide-step">
+                <span className="guide-step-num">1</span>
+                <div>
+                  <div className="guide-step-title">Type Passenger Name</div>
+                  <div className="guide-step-desc">
+                    Ticket number is auto-filled for you. Phone number is optional.
+                  </div>
+                </div>
+              </div>
+              <div className="guide-step">
+                <span className="guide-step-num">2</span>
+                <div>
+                  <div className="guide-step-title">Click a Quick Route chip</div>
+                  <div className="guide-step-desc">
+                    Clicking a chip fills <strong>From</strong>, <strong>To</strong>, and <strong>Fare</strong> in 1 click.
+                  </div>
+                </div>
+              </div>
+              <div className="guide-step">
+                <span className="guide-step-num">3</span>
+                <div>
+                  <div className="guide-step-title">Pick Status &amp; Payment Method</div>
+                  <div className="guide-step-desc">
+                    Tap <strong>Paid / Pending / Partial / Refund</strong> and <strong>Cash / Bank / QR / eSewa</strong>.
+                  </div>
+                </div>
+              </div>
+              <div className="guide-step">
+                <span className="guide-step-num">4</span>
+                <div>
+                  <div className="guide-step-title">Click Save &amp; Next (or press Ctrl + Enter)</div>
+                  <div className="guide-step-desc">
+                    Saves the ticket and gets the form ready for the next customer immediately.
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <div style={{ fontSize: 12, fontWeight: 800, textTransform: "uppercase", color: "var(--text-muted)", marginBottom: 10 }}>
+                Row Buttons Explained
+              </div>
+              <div className="guide-key-grid">
+                <div className="guide-key-item">
+                  <span className="action-icon-btn view"><Eye size={14} /></span>
+                  <div>
+                    <div className="guide-step-title">View &amp; Print Receipt</div>
+                    <div className="guide-step-desc">Prints a clean customer ticket receipt.</div>
+                  </div>
+                </div>
+                <div className="guide-key-item">
+                  <span className="action-icon-btn edit"><Edit3 size={14} /></span>
+                  <div>
+                    <div className="guide-step-title">Edit Ticket</div>
+                    <div className="guide-step-desc">Fix any typo or fare in a popup modal.</div>
+                  </div>
+                </div>
+                <div className="guide-key-item">
+                  <span className="action-icon-btn delete"><Trash2 size={14} /></span>
+                  <div>
+                    <div className="guide-step-title">Delete Ticket</div>
+                    <div className="guide-step-desc">Removes the ticket and its ledger entry.</div>
+                  </div>
+                </div>
+                <div className="guide-key-item">
+                  <span className="guide-key-badge"><FileSpreadsheet size={15} /></span>
+                  <div>
+                    <div className="guide-step-title">Bulk Paste Tab</div>
+                    <div className="guide-step-desc">Copy rows from Excel and save 50+ tickets at once.</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* CHAPTER 3: PAYMENTS */}
+      {topic === "payments" && (
+        <section className="card">
+          <div className="card-header">
+            <h2 className="card-title">Collecting Due Money &amp; Refunds</h2>
+            <Link href="/payments" className="btn btn-primary btn-xs">
+              Open Payments <ArrowRight size={13} />
+            </Link>
+          </div>
+          <div className="card-body stack-20">
+            <div>
+              <div style={{ fontSize: 12, fontWeight: 800, textTransform: "uppercase", color: "var(--text-muted)", marginBottom: 10 }}>
+                Real Example: Customer Pays in 2 Parts
+              </div>
+              <div className="guide-flow">
+                <span className="guide-flow-pill">Ticket: Rs. 2,000</span>
+                <ArrowRight size={15} color="var(--text-muted)" />
+                <span className="guide-flow-pill" style={{ color: "var(--green-text)" }}>Day 1: Cash Rs. 1,000</span>
+                <ArrowRight size={15} color="var(--text-muted)" />
+                <span className="guide-flow-pill" style={{ color: "var(--amber-text)" }}>Due: Rs. 1,000</span>
+                <ArrowRight size={15} color="var(--text-muted)" />
+                <span className="guide-flow-pill" style={{ color: "var(--brand-primary)" }}>Day 2: Collect eSewa Rs. 1,000</span>
+                <ArrowRight size={15} color="var(--text-muted)" />
+                <span className="badge badge-paid">Paid ✓</span>
+              </div>
+            </div>
+
+            <div className="guide-steps">
+              <div className="guide-step">
+                <span className="guide-step-num">1</span>
+                <div>
+                  <div className="guide-step-title">Never counts money twice</div>
+                  <div className="guide-step-desc">
+                    Clicking <strong>Collect</strong> adds only the <em>new</em> payment you just received.
+                  </div>
+                </div>
+              </div>
+              <div className="guide-step">
+                <span className="guide-step-num">2</span>
+                <div>
+                  <div className="guide-step-title">Check who owes you in Credit Aging</div>
+                  <div className="guide-step-desc">
+                    Open the <strong>Credit Aging</strong> tab to see unpaid amounts grouped by <strong>0–7d</strong>, <strong>8–30d</strong>, and <strong>30+d</strong>.
+                  </div>
+                </div>
+              </div>
+              <div className="guide-step">
+                <span className="guide-step-num">3</span>
+                <div>
+                  <div className="guide-step-title">Refunds update your balance automatically</div>
+                  <div className="guide-step-desc">
+                    Click <strong>Refund</strong> on a paid ticket to deduct the returned amount from the ledger.
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* CHAPTER 4: LEDGER */}
+      {topic === "ledger" && (
+        <section className="card">
+          <div className="card-header">
+            <h2 className="card-title">Combined Ledger (Money In &amp; Out)</h2>
+            <Link href="/transactions" className="btn btn-primary btn-xs">
+              Open Ledger <ArrowRight size={13} />
+            </Link>
+          </div>
+          <div className="card-body stack-20">
             <div className="two-col-grid">
-              <div className="formula-box">
-                <div style={{ fontWeight: 800, fontSize: 14, color: "var(--brand-navy)", marginBottom: 8 }}>
-                  Example: Passenger pays in 2 parts
+              <div className="guide-step" style={{ borderColor: "var(--green-border)" }}>
+                <span className="badge badge-green" style={{ fontSize: 13 }}>Dr. (+)</span>
+                <div>
+                  <div className="guide-step-title">Money Coming In</div>
+                  <div className="guide-step-desc">
+                    All ticket payments (Cash, Bank, QR, eSewa) and extra income. Balance goes <strong>UP</strong>.
+                  </div>
                 </div>
-                <p style={{ margin: 0, fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.6 }}>
-                  Suppose a ticket costs <strong>Rs. 2,000</strong>. Today the customer pays <strong>Rs. 1,000 in Cash</strong> (status: Partially Paid). Tomorrow they send the remaining <strong>Rs. 1,000 via eSewa</strong>.<br />
-                  Just open <strong>Payments</strong>, click <strong>Collect</strong> on their ticket, choose eSewa, and confirm. The app posts <em>only</em> the new Rs. 1,000 to eSewa and flips the ticket to <strong>Paid</strong>. Zero double-counting!
-                </p>
               </div>
-              <div className="formula-box">
-                <div style={{ fontWeight: 800, fontSize: 14, color: "var(--brand-navy)", marginBottom: 8 }}>
-                  Credit Aging (Who owes you money?)
+              <div className="guide-step" style={{ borderColor: "var(--red-border)" }}>
+                <span className="badge badge-red" style={{ fontSize: 13 }}>Cr. (−)</span>
+                <div>
+                  <div className="guide-step-title">Money Going Out</div>
+                  <div className="guide-step-desc">
+                    Fuel, office bills, salaries, and customer refunds. Balance goes <strong>DOWN</strong>.
+                  </div>
                 </div>
-                <p style={{ margin: 0, fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.6 }}>
-                  Click the <strong>Credit Aging</strong> tab in Payments to see every customer or agent who still owes money, grouped by how long it&apos;s been overdue: <strong>0–7 Days</strong>, <strong>8–30 Days</strong>, or <strong>30+ Days</strong> (red). Click <strong>Collect</strong> right next to their name to settle it.
-                </p>
+              </div>
+            </div>
+
+            <div className="guide-steps">
+              <div className="guide-step">
+                <span className="guide-step-num">1</span>
+                <div>
+                  <div className="guide-step-title">Record expenses with + New Voucher</div>
+                  <div className="guide-step-desc">
+                    Pick <strong>Money In</strong> or <strong>Money Out</strong>, type the amount &amp; reason, and save.
+                  </div>
+                </div>
+              </div>
+              <div className="guide-step">
+                <span className="guide-step-num">2</span>
+                <div>
+                  <div className="guide-step-title">Edit or Delete anytime</div>
+                  <div className="guide-step-desc">
+                    Manual entries have Edit/Delete buttons. Ticket entries say <strong>Auto</strong> (edit the ticket to update them).
+                  </div>
+                </div>
               </div>
             </div>
           </div>
         </section>
       )}
 
-      {/* 4. COMBINED LEDGER */}
-      {show("ledger") && (
+      {/* CHAPTER 5: DAILY CASH */}
+      {topic === "cash" && (
         <section className="card">
           <div className="card-header">
-            <div className="card-title-group">
-              <div className="card-icon-badge green">
-                <ArrowLeftRight size={17} />
-              </div>
-              <h2 className="card-title">4. Combined Ledger (Dr. / Cr. Explained Simply)</h2>
-            </div>
-            <Link href="/transactions" className="btn btn-ghost btn-sm" style={{ color: "var(--brand-primary)" }}>
-              Go to Ledger <ArrowRight size={14} />
+            <h2 className="card-title">Closing Cash Every Evening</h2>
+            <Link href="/daily-cash" className="btn btn-primary btn-xs">
+              Open Daily Cash <ArrowRight size={13} />
             </Link>
           </div>
-          <div className="card-body stack-14">
-            <div className="two-col-grid">
-              <div className="formula-box">
-                <div style={{ fontWeight: 800, fontSize: 14, color: "var(--green-text)", marginBottom: 4 }}>
-                  Dr. = Money Coming IN (+)
-                </div>
-                <p style={{ margin: 0, fontSize: 12.5, color: "var(--text-secondary)" }}>
-                  All ticket payments (Cash, Bank, QR, eSewa) and extra income go into one combined ledger. Your balance goes <strong>UP</strong>.
-                </p>
-              </div>
-              <div className="formula-box">
-                <div style={{ fontWeight: 800, fontSize: 14, color: "var(--red-text)", marginBottom: 4 }}>
-                  Cr. = Money Going OUT (−)
-                </div>
-                <p style={{ margin: 0, fontSize: 12.5, color: "var(--text-secondary)" }}>
-                  Fuel, rent, salary, office expenses, or customer refunds. Your balance goes <strong>DOWN</strong>.
-                </p>
-              </div>
+          <div className="card-body stack-20">
+            <div className="guide-flow">
+              <span className="guide-flow-pill">Opening Cash</span>
+              <strong>+</strong>
+              <span className="guide-flow-pill" style={{ color: "var(--green-text)" }}>Cash In</span>
+              <strong>−</strong>
+              <span className="guide-flow-pill" style={{ color: "var(--red-text)" }}>Cash Out</span>
+              <strong>=</strong>
+              <span className="guide-flow-pill" style={{ color: "var(--brand-primary)" }}>Expected Closing</span>
             </div>
 
-            <div className="callout callout-success">
-              <CheckCircle2 size={15} style={{ flexShrink: 0, marginTop: 1 }} />
-              <span>
-                Click <strong>+ New Voucher</strong> in the top-right to record Money In or Money Out (like fuel or office bills). Manual vouchers have <strong>Edit</strong> and <strong>Delete</strong> buttons; ticket vouchers say <strong>Auto</strong> (edit the ticket to change them).
-              </span>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* 5. DAILY CASH CLOSING */}
-      {show("cash") && (
-        <section className="card">
-          <div className="card-header">
-            <div className="card-title-group">
-              <div className="card-icon-badge navy">
-                <Vault size={17} />
-              </div>
-              <h2 className="card-title">5. Daily Cash Closing &amp; Locking</h2>
-            </div>
-            <Link href="/daily-cash" className="btn btn-ghost btn-sm" style={{ color: "var(--brand-primary)" }}>
-              Go to Daily Cash <ArrowRight size={14} />
-            </Link>
-          </div>
-          <div className="card-body stack-14">
-            <div className="two-col-grid">
-              <div className="formula-box">
-                <div style={{ fontWeight: 800, fontSize: 14, color: "var(--brand-navy)", marginBottom: 8 }}>
-                  How End-of-Day Cash Count Works
+            <div className="guide-steps">
+              <div className="guide-step">
+                <span className="guide-step-num">1</span>
+                <div>
+                  <div className="guide-step-title">Count the real cash in your drawer</div>
+                  <div className="guide-step-desc">
+                    Click <strong>Close Day</strong> and type the exact cash you counted.
+                  </div>
                 </div>
-                <ol style={{ margin: 0, paddingLeft: 18, display: "flex", flexDirection: "column", gap: 7, fontSize: 13, color: "var(--text-secondary)" }}>
-                  <li>At closing time, open <strong>Daily Cash</strong> and check <strong>Expected Closing</strong> (Opening + Cash In − Cash Out).</li>
-                  <li>Count the actual paper notes in your cash drawer.</li>
-                  <li>Click <strong>Close Day</strong>, type the actual amount you counted, and click <strong>Save Closing</strong>.</li>
-                  <li>If both numbers match, you get a green <strong>Balanced</strong> badge! If not, it tells you the exact <strong>Short</strong> or <strong>Excess</strong> amount.</li>
-                </ol>
               </div>
-              <div className="formula-box">
-                <div style={{ fontWeight: 800, fontSize: 14, color: "var(--brand-navy)", marginBottom: 8, display: "flex", alignItems: "center", gap: 6 }}>
-                  <Lock size={15} color="var(--brand-primary)" /> Why Does the Day Lock?
+              <div className="guide-step">
+                <span className="guide-step-num">2</span>
+                <div>
+                  <div className="guide-step-title">Instant check: Balanced, Short, or Excess</div>
+                  <div className="guide-step-desc">
+                    If your count matches Expected Closing, you get a green <strong>Balanced</strong> badge.
+                  </div>
                 </div>
-                <p style={{ margin: 0, fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.6 }}>
-                  Once you save a closing count, that day&apos;s cash book gets a <strong>Locked</strong> badge so nobody can accidentally add, edit, or delete cash entries on a date you already counted.<br />
-                  Need to fix an honest mistake later? Just click <strong>Unlock Day</strong> at the top, make your fix, and close it again. Every lock/unlock is recorded in the Audit Log.
-                </p>
+              </div>
+              <div className="guide-step">
+                <span className="guide-step-num">
+                  <Lock size={13} />
+                </span>
+                <div>
+                  <div className="guide-step-title">Automatic Day Lock</div>
+                  <div className="guide-step-desc">
+                    Closing locks that date so nobody edits it by mistake. Click <strong>Unlock Day</strong> anytime if you need to fix something.
+                  </div>
+                </div>
               </div>
             </div>
           </div>
         </section>
       )}
 
-      {/* 6. BANKS & SYSTEM BALANCE */}
-      {show("balances") && (
+      {/* CHAPTER 6: REPORTS, BANKS & PRINT */}
+      {topic === "reports" && (
         <section className="card">
           <div className="card-header">
-            <div className="card-title-group">
-              <div className="card-icon-badge green">
-                <Landmark size={17} />
-              </div>
-              <h2 className="card-title">6. Bank Accounts, eSewa &amp; System Balance</h2>
-            </div>
-            <Link href="/balances" className="btn btn-ghost btn-sm" style={{ color: "var(--brand-primary)" }}>
-              Go to Banks <ArrowRight size={14} />
+            <h2 className="card-title">Reports, Printing &amp; Backups</h2>
+            <Link href="/reports" className="btn btn-primary btn-xs">
+              Open Reports <ArrowRight size={13} />
             </Link>
           </div>
-          <div className="card-body">
-            <div className="two-col-grid">
-              <div className="formula-box">
-                <div style={{ fontWeight: 800, fontSize: 14, color: "var(--brand-navy)", marginBottom: 6 }}>
-                  Bank &amp; Digital Wallets
+          <div className="card-body stack-20">
+            <div className="guide-key-grid">
+              <div className="guide-key-item">
+                <span className="guide-key-badge"><BarChart3 size={16} /></span>
+                <div>
+                  <div className="guide-step-title">Compare Periods</div>
+                  <div className="guide-step-desc">Compare This Month vs Last Month or any custom dates.</div>
                 </div>
-                <p style={{ margin: 0, fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.6 }}>
-                  Your default bank (Muktinath Bikas Bank) is already set up. Click <strong>+ eSewa</strong> or <strong>+ Add Account</strong> to add Khalti or more bank accounts. Click any account card to filter its exact bank statement.
-                </p>
               </div>
-              <div className="formula-box">
-                <div style={{ fontWeight: 800, fontSize: 14, color: "var(--brand-navy)", marginBottom: 6 }}>
-                  Manual System Balance (Separate Record)
+              <div className="guide-key-item">
+                <span className="guide-key-badge"><FileSpreadsheet size={16} /></span>
+                <div>
+                  <div className="guide-step-title">Excel (.xlsx) Export</div>
+                  <div className="guide-step-desc">Pick a Nepali Fiscal Year and download formatted Excel sheets.</div>
                 </div>
-                <p style={{ margin: 0, fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.6 }}>
-                  If you also use an airline/bus portal or separate accounting software, go to <strong>System Balance → Record Balance</strong> once a day to log its number. It never messes with your Cash or Bank math — it just keeps a clean trend chart and comparison.
-                </p>
               </div>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* 7. REPORTS, COMPARE & BACKUP */}
-      {show("reports") && (
-        <section className="card">
-          <div className="card-header">
-            <div className="card-title-group">
-              <div className="card-icon-badge">
-                <BarChart3 size={17} />
-              </div>
-              <h2 className="card-title">7. Reports, Period Comparison &amp; Backups</h2>
-            </div>
-            <Link href="/reports" className="btn btn-ghost btn-sm" style={{ color: "var(--brand-primary)" }}>
-              Go to Reports <ArrowRight size={14} />
-            </Link>
-          </div>
-          <div className="card-body">
-            <div className="three-col-grid">
-              <div className="formula-box">
-                <div style={{ fontWeight: 800, fontSize: 14, color: "var(--brand-navy)", marginBottom: 6 }}>
-                  Compare Periods
+              <div className="guide-key-item">
+                <span className="guide-key-badge"><Printer size={16} /></span>
+                <div>
+                  <div className="guide-step-title">Official A4 Print</div>
+                  <div className="guide-step-desc">Prints with your logo, PAN, address, and 3 signature lines.</div>
                 </div>
-                <p style={{ margin: 0, fontSize: 12.5, color: "var(--text-secondary)", lineHeight: 1.55 }}>
-                  Open <strong>Reports → Compare</strong> to compare <em>This Month vs Last Month</em>, <em>7 Days</em>, <em>30 Days</em>, or any <em>Custom</em> date range with green/red % growth badges.
-                </p>
               </div>
-              <div className="formula-box">
-                <div style={{ fontWeight: 800, fontSize: 14, color: "var(--brand-navy)", marginBottom: 6 }}>
-                  Excel &amp; Print PDF
+              <div className="guide-key-item">
+                <span className="guide-key-badge"><Landmark size={16} /></span>
+                <div>
+                  <div className="guide-step-title">Banks &amp; System Balance</div>
+                  <div className="guide-step-desc">Add banks/eSewa or log daily manual balance in <strong>Banks &amp; System</strong>.</div>
                 </div>
-                <p style={{ margin: 0, fontSize: 12.5, color: "var(--text-secondary)", lineHeight: 1.55 }}>
-                  Pick a Nepali Fiscal Year (like <strong>FY 2083/84</strong>) or All Time and click <strong>Excel (.xlsx)</strong> to download a styled multi-sheet workbook, or <strong>Print / PDF</strong> for paper copies.
-                </p>
               </div>
-              <div className="formula-box">
-                <div style={{ fontWeight: 800, fontSize: 14, color: "var(--brand-navy)", marginBottom: 6, display: "flex", alignItems: "center", gap: 6 }}>
-                  <ShieldCheck size={15} color="var(--green-text)" /> Backup &amp; Audit
+              <div className="guide-key-item">
+                <span className="guide-key-badge"><Search size={16} /></span>
+                <div>
+                  <div className="guide-step-title">Audit Log &amp; Weekly Backup</div>
+                  <div className="guide-step-desc">Go to <strong>Reports → Audit &amp; Backup</strong> to download a full JSON backup.</div>
                 </div>
-                <p style={{ margin: 0, fontSize: 12.5, color: "var(--text-secondary)", lineHeight: 1.55 }}>
-                  Under <strong>Audit &amp; Backup</strong>, see a history of every change made in the app, and download a full JSON backup file to keep a safe copy on your computer.
-                </p>
               </div>
             </div>
           </div>
