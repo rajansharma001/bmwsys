@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import mongoose from "mongoose";
 import ExcelJS from "exceljs";
 import { requireAuth } from "@/lib/auth";
 import { connectDB } from "@/lib/db";
+import { DATE_REGEX } from "@/lib/validators";
 import {
   AppSettingsModel,
   BankAccountModel,
@@ -46,12 +48,14 @@ export async function GET(request: NextRequest) {
 
     const ticketFilter: Record<string, unknown> = {};
     const txnFilter: Record<string, unknown> = {};
-    if (from || to) {
+    const validFrom = DATE_REGEX.test(from) ? from : "";
+    const validTo = DATE_REGEX.test(to) ? to : "";
+    if (validFrom || validTo) {
       const range: Record<string, string> = {};
-      if (from) range.$gte = from;
-      if (to) range.$lte = to;
-      ticketFilter.dateOfBooking = range;
-      txnFilter.date = range;
+      if (validFrom) range.$gte = validFrom;
+      if (validTo) range.$lte = validTo;
+      ticketFilter.dateOfBooking = mongoose.trusted(range);
+      txnFilter.date = mongoose.trusted(range);
     }
 
     const [tickets, transactions, bankAccounts, settingsDoc] = await Promise.all([

@@ -3,7 +3,7 @@ import mongoose from "mongoose";
 import { requireAuth } from "@/lib/auth";
 import { checkCashDayLocked } from "@/lib/cashLock";
 import { connectDB, withMongoTransaction } from "@/lib/db";
-import { ticketInputSchema } from "@/lib/validators";
+import { DATE_REGEX, ticketInputSchema } from "@/lib/validators";
 import {
   AuditLogModel,
   BankAccountModel,
@@ -32,12 +32,14 @@ export async function GET(request: NextRequest) {
   if (status && ["Paid", "Pending", "Partially Paid", "Refund"].includes(status)) {
     filter.paymentStatus = status;
   }
-  if (date) filter.dateOfBooking = date;
+  if (date && DATE_REGEX.test(date)) filter.dateOfBooking = date;
   else if (from || to) {
     const range: Record<string, string> = {};
-    if (from) range.$gte = from;
-    if (to) range.$lte = to;
-    filter.dateOfBooking = range;
+    if (from && DATE_REGEX.test(from)) range.$gte = from;
+    if (to && DATE_REGEX.test(to)) range.$lte = to;
+    if (Object.keys(range).length > 0) {
+      filter.dateOfBooking = mongoose.trusted(range);
+    }
   }
 
   let query = TicketModel.find(filter).sort({ dateOfBooking: -1, createdAt: -1 });

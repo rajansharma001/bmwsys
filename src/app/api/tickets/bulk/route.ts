@@ -108,7 +108,7 @@ export async function POST(request: NextRequest) {
     }
 
     const existingDupes = await TicketModel.find(
-      { ticketNumber: { $in: ticketNumbers } },
+      { ticketNumber: mongoose.trusted({ $in: ticketNumbers }) },
       { ticketNumber: 1 }
     ).lean();
     if (existingDupes.length > 0) {

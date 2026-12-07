@@ -3,7 +3,7 @@ import mongoose from "mongoose";
 import { requireAuth } from "@/lib/auth";
 import { checkCashDayLocked } from "@/lib/cashLock";
 import { connectDB } from "@/lib/db";
-import { transactionInputSchema } from "@/lib/validators";
+import { DATE_REGEX, transactionInputSchema } from "@/lib/validators";
 import {
   AuditLogModel,
   BankAccountModel,
@@ -28,12 +28,14 @@ export async function GET(request: NextRequest) {
 
   const filter: Record<string, unknown> = {};
   if (ledger && ["Cash", "Bank", "Transfer"].includes(ledger)) filter.ledger = ledger;
-  if (date) filter.date = date;
+  if (date && DATE_REGEX.test(date)) filter.date = date;
   else if (from || to) {
     const range: Record<string, string> = {};
-    if (from) range.$gte = from;
-    if (to) range.$lte = to;
-    filter.date = range;
+    if (from && DATE_REGEX.test(from)) range.$gte = from;
+    if (to && DATE_REGEX.test(to)) range.$lte = to;
+    if (Object.keys(range).length > 0) {
+      filter.date = mongoose.trusted(range);
+    }
   }
 
   let query = TransactionModel.find(filter).sort({ date: -1, createdAt: -1 });
