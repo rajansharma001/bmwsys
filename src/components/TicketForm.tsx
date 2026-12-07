@@ -84,6 +84,7 @@ export default function TicketForm({
     state,
     isSaving,
     selectedDate,
+    formatRoute,
     knownStaff,
     defaultBankAccount,
     addTicket,
@@ -112,10 +113,7 @@ export default function TicketForm({
 
     return {
       dateOfBooking: selectedDate,
-      ticketNumber: generateSuggestedTicketNumber(
-        state.tickets.map((t) => t.ticketNumber),
-        selectedDate
-      ),
+      ticketNumber: "",
       customerName: "",
       fromLocation: keepRoute?.from ?? "",
       toLocation: keepRoute?.to ?? "",
@@ -207,11 +205,6 @@ export default function TicketForm({
       .slice(0, 6);
   }, [state.tickets]);
 
-  const suggestedNumber = generateSuggestedTicketNumber(
-    state.tickets.map((t) => t.ticketNumber),
-    selectedDate
-  );
-
   const formSyncKey = editingTicket
     ? `edit:${editingTicket.id}:${editingTicket.updatedAt}`
     : `new:${selectedDate}:${defaultBankAccount?.id ?? ""}:${state.tickets.length}:${knownStaff.length}`;
@@ -259,11 +252,6 @@ export default function TicketForm({
           prev.paymentStatus === "Pending"
             ? ""
             : prev.whoReceivedPayment || defaultStaffName,
-        ticketNumber:
-          !prev.ticketNumber ||
-          state.tickets.some((t) => t.ticketNumber === prev.ticketNumber)
-            ? suggestedNumber
-            : prev.ticketNumber,
       }));
     }
   }
@@ -477,18 +465,13 @@ export default function TicketForm({
       const created = await addTicket(payload);
       if (created) {
         setSessionCount((c) => c + 1);
-        const nextNo = generateSuggestedTicketNumber(
-          [created.ticketNumber, ...state.tickets.map((t) => t.ticketNumber)],
-          selectedDate
-        );
-        setForm({
-          ...buildFreshForm({
+        setForm(
+          buildFreshForm({
             from: payload.fromLocation,
             to: payload.toLocation,
             rate: payload.rate,
-          }),
-          ticketNumber: nextNo,
-        });
+          })
+        );
         setSameAsPassenger(true);
         onSuccess?.(created, keepOpen);
         if (keepOpen) {
@@ -560,9 +543,10 @@ export default function TicketForm({
                 key={`${r.from}-${r.to}`}
                 type="button"
                 className={`btn btn-xs ${active ? "btn-primary" : "btn-secondary"}`}
+                title={`${r.from} → ${r.to}`}
                 onClick={() => applyQuickRoute(r.from, r.to, r.rate)}
               >
-                {r.from} → {r.to} · {formatNPR(r.rate, false)}
+                {formatRoute(r.from, r.to, " → ")} · {formatNPR(r.rate, false)}
               </button>
             );
           })}

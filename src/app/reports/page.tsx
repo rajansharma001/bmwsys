@@ -21,6 +21,7 @@ import {
   exportToCSV,
   formatDateTime,
   formatDDMMYYYY,
+  formatNameInitials,
   formatNPR,
   formatShortDate,
 } from "@/lib/format";
@@ -63,6 +64,7 @@ export default function ReportsPage() {
     setSelectedDate,
     calendarMode,
     formatDisplayDate,
+    formatRoute,
     bankSummary,
     getDailyCashSummary,
     latestSystemBalance,
@@ -73,10 +75,19 @@ export default function ReportsPage() {
 
   const [activeTab, setActiveTab] = useState<ReportTab>("daily");
   const [selectedMonth, setSelectedMonth] = useState(selectedDate.slice(0, 7));
+  const [reportScope, setReportScope] = useState<"daily" | "all">("daily");
   const [selectedFY, setSelectedFY] = useState<string>("all");
   const [comparePreset, setComparePreset] = useState<ComparePreset>("month");
   const [customFrom, setCustomFrom] = useState(() => `${selectedDate.slice(0, 7)}-01`);
   const [customTo, setCustomTo] = useState(() => selectedDate);
+  const [syncedTopDate, setSyncedTopDate] = useState(selectedDate);
+
+  if (syncedTopDate !== selectedDate) {
+    setSyncedTopDate(selectedDate);
+    setSelectedMonth(selectedDate.slice(0, 7));
+    setCustomFrom(`${selectedDate.slice(0, 7)}-01`);
+    setCustomTo(selectedDate);
+  }
   const currentFY = getNepaliFiscalYear(selectedDate);
   const fyRange = selectedFY === "all" ? null : getNepaliFiscalYearRange(selectedFY);
   const excelHref = fyRange
@@ -156,15 +167,17 @@ export default function ReportsPage() {
     return { days, totals };
   }, [state.tickets, state.transactions, selectedMonth]);
 
-  // Route-wise Ticket Sales Report (excludes refunded value & deducts issued refunds from collected)
+  // Route-wise Ticket Sales Report (defaults to selectedDate / Today, toggleable to All Time)
   const routeReport = useMemo(() => {
     const map = new Map<
       string,
-      { route: string; count: number; totalRate: number; collected: number; pending: number }
+      { route: string; fullRoute: string; count: number; totalRate: number; collected: number; pending: number }
     >();
     for (const t of state.tickets) {
-      const route = `${t.fromLocation} – ${t.toLocation}`;
-      const cur = map.get(route) ?? { route, count: 0, totalRate: 0, collected: 0, pending: 0 };
+      if (reportScope === "daily" && t.dateOfBooking !== selectedDate) continue;
+      const route = formatRoute(t.fromLocation, t.toLocation);
+      const fullRoute = `${t.fromLocation} – ${t.toLocation}`;
+      const cur = map.get(route) ?? { route, fullRoute, count: 0, totalRate: 0, collected: 0, pending: 0 };
       if (t.paymentStatus !== "Refund") {
         cur.count += 1;
         cur.totalRate += t.rate;
@@ -174,9 +187,9 @@ export default function ReportsPage() {
       map.set(route, cur);
     }
     return Array.from(map.values()).sort((a, b) => b.totalRate - a.totalRate);
-  }, [state.tickets]);
+  }, [state.tickets, reportScope, selectedDate, formatRoute]);
 
-  // Employee-wise Collection Report (tracks Who Booked vs Who Received Payment & Refunds separately!)
+  // Employee-wise Collection Report (defaults to selectedDate / Today, toggleable to All Time)
   const employeeReport = useMemo(() => {
     const map = new Map<
       string,
@@ -208,6 +221,7 @@ export default function ReportsPage() {
     };
 
     for (const t of state.tickets) {
+      if (reportScope === "daily" && t.dateOfBooking !== selectedDate) continue;
       const booker = ensure(t.whoBooked);
       if (t.paymentStatus !== "Refund") {
         booker.bookedCount += 1;
@@ -216,6 +230,7 @@ export default function ReportsPage() {
     }
 
     for (const tx of state.transactions) {
+      if (reportScope === "daily" && tx.date !== selectedDate) continue;
       if (tx.category === "Ticket Payment") {
         const receiver = ensure(tx.recordedBy);
         if (tx.ledger === "Cash") receiver.cashReceived += tx.amount;
@@ -228,7 +243,7 @@ export default function ReportsPage() {
     }
 
     return Array.from(map.values()).sort((a, b) => b.totalReceived - a.totalReceived);
-  }, [state.tickets, state.transactions]);
+  }, [state.tickets, state.transactions, reportScope, selectedDate]);
 
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -461,7 +476,7 @@ export default function ReportsPage() {
                       dailyData.tickets.map((t) => [
                         t.ticketNumber,
                         t.customerName,
-                        `${t.fromLocation} - ${t.toLocation}`,
+                        formatRoute(t.fromLocation, t.toLocation, " - "),
                         t.rate,
                         t.paidAmount,
                         t.paymentStatus,
@@ -532,9 +547,23 @@ export default function ReportsPage() {
                         <tr key={t.id}>
                           <td className="mono" style={{ fontWeight: 700 }}>{t.ticketNumber}</td>
                           <td style={{ fontWeight: 600 }}>{t.customerName}</td>
-                          <td>{t.fromLocation} – {t.toLocation}</td>
-                          <td>{t.whoBooked}</td>
-                          <td>{t.whoReceivedPayment || "—"}</td>
+                          <td
+                            className="mono"
+                            style={{ fontWeight: 600, whiteSpace: "nowrap" }}
+                            title={`${t.fromLocation} – ${t.toLocation}`}
+                          >
+                            {formatRoute(t.fromLocation, t.toLocation)}
+                          </td>
+                          <td className="mono" style={{ fontWeight: 600 }} title={t.whoBooked}>
+                            {formatNameInitials(t.whoBooked)}
+                          </td>
+                          <td
+                            className="mono"
+                            style={{ fontWeight: 600 }}
+                            title={t.whoReceivedPayment || undefined}
+                          >
+                            {t.whoReceivedPayment ? formatNameInitials(t.whoReceivedPayment) : "—"}
+                          </td>
                           <td>
                             <span
                               className={`badge ${
@@ -912,20 +941,44 @@ export default function ReportsPage() {
       {activeTab === "sales" && (
         <section className="card">
           <div className="card-header">
-            <h2 className="card-title">Route Sales</h2>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm no-print"
-              onClick={() =>
-                exportToCSV(
-                  `route-sales-report.csv`,
-                  ["Route", "Tickets Sold", "Total Sales", "Collected", "Pending Balance"],
-                  routeReport.map((r) => [r.route, r.count, r.totalRate, r.collected, r.pending])
-                )
-              }
-            >
-              <Download size={14} /> Export CSV
-            </button>
+            <h2 className="card-title">
+              Route Sales {reportScope === "daily" ? `— ${formatDisplayDate(selectedDate)}` : "(All Time)"}
+            </h2>
+            <div className="page-actions no-print">
+              <div className="dash-mini-tabs" role="tablist" aria-label="Route report scope">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={reportScope === "daily"}
+                  className={`dash-mini-tab ${reportScope === "daily" ? "active" : ""}`}
+                  onClick={() => setReportScope("daily")}
+                >
+                  {formatDisplayDate(selectedDate)}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={reportScope === "all"}
+                  className={`dash-mini-tab ${reportScope === "all" ? "active" : ""}`}
+                  onClick={() => setReportScope("all")}
+                >
+                  All Time
+                </button>
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() =>
+                  exportToCSV(
+                    `route-sales-report-${reportScope === "daily" ? selectedDate : "all"}.csv`,
+                    ["Route", "Tickets Sold", "Total Sales", "Collected", "Pending Balance"],
+                    routeReport.map((r) => [r.route, r.count, r.totalRate, r.collected, r.pending])
+                  )
+                }
+              >
+                <Download size={14} /> Export CSV
+              </button>
+            </div>
           </div>
           <div className="table-wrap">
             <table className="table">
@@ -939,19 +992,29 @@ export default function ReportsPage() {
                 </tr>
               </thead>
               <tbody>
-                {routeReport.map((r) => (
-                  <tr key={r.route}>
-                    <td style={{ fontWeight: 700 }}>{r.route}</td>
-                    <td className="num">{r.count}</td>
-                    <td className="num" style={{ fontWeight: 700 }}>{formatNPR(r.totalRate)}</td>
-                    <td className="num" style={{ color: "var(--green-text)", fontWeight: 600 }}>
-                      {formatNPR(r.collected)}
-                    </td>
-                    <td className="num" style={{ color: r.pending > 0 ? "var(--amber-text)" : "var(--text-muted)", fontWeight: 600 }}>
-                      {r.pending > 0 ? formatNPR(r.pending) : "—"}
+                {routeReport.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="empty-state">
+                      No route sales for {reportScope === "daily" ? formatDisplayDate(selectedDate) : "selected period"}
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  routeReport.map((r) => (
+                    <tr key={r.route}>
+                      <td className="mono" style={{ fontWeight: 700 }} title={r.fullRoute}>
+                        {r.route}
+                      </td>
+                      <td className="num">{r.count}</td>
+                      <td className="num" style={{ fontWeight: 700 }}>{formatNPR(r.totalRate)}</td>
+                      <td className="num" style={{ color: "var(--green-text)", fontWeight: 600 }}>
+                        {formatNPR(r.collected)}
+                      </td>
+                      <td className="num" style={{ color: r.pending > 0 ? "var(--amber-text)" : "var(--text-muted)", fontWeight: 600 }}>
+                        {r.pending > 0 ? formatNPR(r.pending) : "—"}
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -962,28 +1025,52 @@ export default function ReportsPage() {
       {activeTab === "employees" && (
         <section className="card">
           <div className="card-header">
-            <h2 className="card-title">Staff Collections</h2>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm no-print"
-              onClick={() =>
-                exportToCSV(
-                  `employee-collection-report.csv`,
-                  ["Employee", "Active Tickets Booked", "Booked Sales Value", "Cash Received", "Bank / QR Received", "Refunds Handled", "Total Collected"],
-                  employeeReport.map((e) => [
-                    e.name,
-                    e.bookedCount,
-                    e.bookedValue,
-                    e.cashReceived,
-                    e.bankQrReceived,
-                    e.refundsHandled,
-                    e.totalReceived,
-                  ])
-                )
-              }
-            >
-              <Download size={14} /> Export CSV
-            </button>
+            <h2 className="card-title">
+              Staff Collections {reportScope === "daily" ? `— ${formatDisplayDate(selectedDate)}` : "(All Time)"}
+            </h2>
+            <div className="page-actions no-print">
+              <div className="dash-mini-tabs" role="tablist" aria-label="Staff report scope">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={reportScope === "daily"}
+                  className={`dash-mini-tab ${reportScope === "daily" ? "active" : ""}`}
+                  onClick={() => setReportScope("daily")}
+                >
+                  {formatDisplayDate(selectedDate)}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={reportScope === "all"}
+                  className={`dash-mini-tab ${reportScope === "all" ? "active" : ""}`}
+                  onClick={() => setReportScope("all")}
+                >
+                  All Time
+                </button>
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() =>
+                  exportToCSV(
+                    `employee-collection-report-${reportScope === "daily" ? selectedDate : "all"}.csv`,
+                    ["Employee", "Active Tickets Booked", "Booked Sales Value", "Cash Received", "Bank / QR Received", "Refunds Handled", "Total Collected"],
+                    employeeReport.map((e) => [
+                      e.name,
+                      e.bookedCount,
+                      e.bookedValue,
+                      e.cashReceived,
+                      e.bankQrReceived,
+                      e.refundsHandled,
+                      e.totalReceived,
+                    ])
+                  )
+                }
+              >
+                <Download size={14} /> Export CSV
+              </button>
+            </div>
           </div>
           <div className="table-wrap">
             <table className="table">
@@ -999,25 +1086,35 @@ export default function ReportsPage() {
                 </tr>
               </thead>
               <tbody>
-                {employeeReport.map((emp) => (
-                  <tr key={emp.name}>
-                    <td style={{ fontWeight: 700 }}>{emp.name}</td>
-                    <td className="num">{emp.bookedCount}</td>
-                    <td className="num">{formatNPR(emp.bookedValue)}</td>
-                    <td className="num" style={{ fontWeight: 700, color: "var(--green-text)" }}>
-                      {formatNPR(emp.cashReceived)}
-                    </td>
-                    <td className="num" style={{ fontWeight: 600, color: "var(--blue-text)" }}>
-                      {formatNPR(emp.bankQrReceived)}
-                    </td>
-                    <td className="num" style={{ fontWeight: 600, color: emp.refundsHandled > 0 ? "var(--red-text)" : "var(--text-muted)" }}>
-                      {emp.refundsHandled > 0 ? `−${formatNPR(emp.refundsHandled)}` : "—"}
-                    </td>
-                    <td className="num" style={{ fontWeight: 800, color: "var(--brand-navy)" }}>
-                      {formatNPR(emp.totalReceived)}
+                {employeeReport.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="empty-state">
+                      No staff collections for {reportScope === "daily" ? formatDisplayDate(selectedDate) : "selected period"}
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  employeeReport.map((emp) => (
+                    <tr key={emp.name}>
+                      <td className="mono" style={{ fontWeight: 700 }} title={emp.name}>
+                        {formatNameInitials(emp.name)}
+                      </td>
+                      <td className="num">{emp.bookedCount}</td>
+                      <td className="num">{formatNPR(emp.bookedValue)}</td>
+                      <td className="num" style={{ fontWeight: 700, color: "var(--green-text)" }}>
+                        {formatNPR(emp.cashReceived)}
+                      </td>
+                      <td className="num" style={{ fontWeight: 600, color: "var(--blue-text)" }}>
+                        {formatNPR(emp.bankQrReceived)}
+                      </td>
+                      <td className="num" style={{ fontWeight: 600, color: emp.refundsHandled > 0 ? "var(--red-text)" : "var(--text-muted)" }}>
+                        {emp.refundsHandled > 0 ? `−${formatNPR(emp.refundsHandled)}` : "—"}
+                      </td>
+                      <td className="num" style={{ fontWeight: 800, color: "var(--brand-navy)" }}>
+                        {formatNPR(emp.totalReceived)}
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -1080,7 +1177,9 @@ export default function ReportsPage() {
                         {formatDateTime(log.timestamp)}
                       </td>
                       <td>
-                        <div style={{ fontWeight: 600 }}>{log.user}</div>
+                        <div className="mono" style={{ fontWeight: 700 }} title={log.user}>
+                          {formatNameInitials(log.user)}
+                        </div>
                         <div style={{ fontSize: 11, color: "var(--text-muted)" }}>{log.role}</div>
                       </td>
                       <td>

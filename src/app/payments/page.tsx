@@ -22,7 +22,8 @@ import ReceiptModal from "@/components/ReceiptModal";
 import StaffSelect from "@/components/StaffSelect";
 import TablePagination from "@/components/TablePagination";
 import TicketForm from "@/components/TicketForm";
-import { formatNPR } from "@/lib/format";
+import DateInput from "@/components/DateInput";
+import { formatBankInitials, formatDateTime, formatNameInitials, formatNPR, formatUpdatedTime } from "@/lib/format";
 import { PaymentMethod, Ticket } from "@/types";
 
 type PaymentTab = "all" | "paid" | "pending" | "partial" | "refund" | "aging" | "history";
@@ -33,6 +34,7 @@ export default function PaymentsPage() {
     isSaving,
     selectedDate,
     formatDisplayDate,
+    formatRoute,
     knownStaff,
     defaultBankAccount,
     recordTicketPayment,
@@ -41,7 +43,15 @@ export default function PaymentsPage() {
 
   const [tab, setTab] = useState<PaymentTab>("all");
   const [query, setQuery] = useState("");
+  const [dateFilter, setDateFilter] = useState<string>(selectedDate);
+  const [syncedTopDate, setSyncedTopDate] = useState<string>(selectedDate);
   const [page, setPage] = useState(1);
+
+  if (syncedTopDate !== selectedDate) {
+    setSyncedTopDate(selectedDate);
+    setDateFilter(selectedDate);
+    setPage(1);
+  }
   const [receiptTicket, setReceiptTicket] = useState<Ticket | null>(null);
   const [editingTicket, setEditingTicket] = useState<Ticket | null>(null);
 
@@ -120,6 +130,13 @@ export default function PaymentsPage() {
     if (ok) setRefundingTicket(null);
   };
 
+  const dateTickets = useMemo(() => {
+    if (!dateFilter) return state.tickets;
+    return state.tickets.filter(
+      (t) => t.dateOfBooking === dateFilter || t.dateOfPayment === dateFilter
+    );
+  }, [state.tickets, dateFilter]);
+
   const summary = useMemo(() => {
     let totalCollected = 0;
     let totalRefunded = 0;
@@ -129,7 +146,7 @@ export default function PaymentsPage() {
     let bankCollected = 0;
     let digitalCollected = 0;
 
-    for (const t of state.tickets) {
+    for (const t of dateTickets) {
       totalCollected += t.paidAmount;
       totalRefunded += t.refundAmount || 0;
       const due = t.paymentStatus === "Refund" ? 0 : Math.max(0, t.rate - t.paidAmount);
@@ -138,6 +155,7 @@ export default function PaymentsPage() {
     }
 
     for (const tx of state.transactions) {
+      if (dateFilter && tx.date !== dateFilter) continue;
       if (tx.category !== "Ticket Payment") continue;
       if (tx.paymentMethod === "Cash") cashCollected += tx.amount;
       else if (tx.paymentMethod === "Bank Transfer") bankCollected += tx.amount;
@@ -152,29 +170,29 @@ export default function PaymentsPage() {
       cashCollected,
       bankCollected,
       digitalCollected,
-      paidCount: state.tickets.filter((t) => t.paymentStatus === "Paid").length,
-      pendingCount: state.tickets.filter((t) => t.paymentStatus === "Pending").length,
-      partialCount: state.tickets.filter((t) => t.paymentStatus === "Partially Paid").length,
-      refundCount: state.tickets.filter((t) => t.paymentStatus === "Refund").length,
+      paidCount: dateTickets.filter((t) => t.paymentStatus === "Paid").length,
+      pendingCount: dateTickets.filter((t) => t.paymentStatus === "Pending").length,
+      partialCount: dateTickets.filter((t) => t.paymentStatus === "Partially Paid").length,
+      refundCount: dateTickets.filter((t) => t.paymentStatus === "Refund").length,
     };
-  }, [state.tickets, state.transactions]);
+  }, [dateTickets, state.transactions, dateFilter]);
 
   const filteredTickets = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return state.tickets
+    return dateTickets
       .filter((t) => {
         if (tab === "paid" && t.paymentStatus !== "Paid") return false;
         if (tab === "pending" && t.paymentStatus !== "Pending") return false;
         if (tab === "partial" && t.paymentStatus !== "Partially Paid") return false;
         if (tab === "refund" && t.paymentStatus !== "Refund") return false;
         if (q) {
-          const hay = `${t.ticketNumber} ${t.customerName} ${t.payingName} ${t.whoReceivedPayment} ${t.contactNumber} ${t.bankAccountName ?? ""}`.toLowerCase();
+          const hay = `${t.ticketNumber} ${t.customerName} ${t.payingName} ${t.fromLocation} ${t.toLocation} ${formatRoute(t.fromLocation, t.toLocation)} ${t.whoReceivedPayment} ${t.contactNumber} ${t.bankAccountName ?? ""} ${formatBankInitials(t.bankAccountName)}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
       })
       .sort((a, b) => b.dateOfBooking.localeCompare(a.dateOfBooking));
-  }, [state.tickets, tab, query]);
+  }, [dateTickets, tab, query, formatRoute]);
 
   // Credit Aging & Party / Agent Khata (groups unsettled dues by payer/agent)
   const partyAging = useMemo(() => {
@@ -197,6 +215,7 @@ export default function PaymentsPage() {
     >();
 
     for (const t of state.tickets) {
+      if (selectedDate && t.dateOfBooking > selectedDate) continue;
       if (t.paymentStatus === "Paid" || t.paymentStatus === "Refund") continue;
       const due = Math.max(0, t.rate - t.paidAmount);
       if (due <= 0) continue;
@@ -248,13 +267,18 @@ export default function PaymentsPage() {
           tx.category === "Ticket Payment" || tx.category === "Customer Refund"
       )
       .filter((tx) => {
+        if (dateFilter && tx.date !== dateFilter) return false;
         if (!q) return true;
         return `${tx.voucherNo} ${tx.referenceNo ?? ""} ${tx.personName} ${tx.recordedBy} ${tx.bankAccountName ?? ""} ${tx.remarks}`
           .toLowerCase()
           .includes(q);
       })
-      .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
-  }, [state.transactions, query]);
+      .sort(
+        (a, b) =>
+          b.date.localeCompare(a.date) ||
+          (b.updatedAt || b.createdAt).localeCompare(a.updatedAt || a.createdAt)
+      );
+  }, [state.transactions, dateFilter, query]);
 
   return (
     <div>
@@ -328,16 +352,16 @@ export default function PaymentsPage() {
         }}
       >
         <div className="tabs-bar" role="tablist">
-          <button type="button" className={`tab-btn ${tab === "all" ? "active" : ""}`} onClick={() => setTab("all")}>
-            All <span className="tab-count">{state.tickets.length}</span>
+          <button type="button" className={`tab-btn ${tab === "all" ? "active" : ""}`} onClick={() => { setTab("all"); setPage(1); }}>
+            All <span className="tab-count">{dateTickets.length}</span>
           </button>
-          <button type="button" className={`tab-btn ${tab === "paid" ? "active" : ""}`} onClick={() => setTab("paid")}>
+          <button type="button" className={`tab-btn ${tab === "paid" ? "active" : ""}`} onClick={() => { setTab("paid"); setPage(1); }}>
             Paid <span className="tab-count">{summary.paidCount}</span>
           </button>
-          <button type="button" className={`tab-btn ${tab === "pending" ? "active" : ""}`} onClick={() => setTab("pending")}>
+          <button type="button" className={`tab-btn ${tab === "pending" ? "active" : ""}`} onClick={() => { setTab("pending"); setPage(1); }}>
             Pending <span className="tab-count">{summary.pendingCount}</span>
           </button>
-          <button type="button" className={`tab-btn ${tab === "partial" ? "active" : ""}`} onClick={() => setTab("partial")}>
+          <button type="button" className={`tab-btn ${tab === "partial" ? "active" : ""}`} onClick={() => { setTab("partial"); setPage(1); }}>
             Partially Paid <span className="tab-count">{summary.partialCount}</span>
           </button>
           <button type="button" className={`tab-btn ${tab === "refund" ? "active" : ""}`} onClick={() => { setTab("refund"); setPage(1); }}>
@@ -351,15 +375,56 @@ export default function PaymentsPage() {
           </button>
         </div>
 
-        <div className="search-input-wrap" style={{ flex: "1 1 240px", maxWidth: 360 }}>
-          <Search size={15} className="search-input-icon" />
-          <input
-            type="text"
-            className="input"
-            placeholder="Search ticket no., payer, bank..."
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
+        <div className="filter-bar" style={{ flex: "1 1 320px", justifyContent: "flex-end" }}>
+          <DateInput
+            style={{ width: "auto" }}
+            ariaLabel="Filter payments by date"
+            value={dateFilter}
+            allowClear
+            onChange={(val) => {
+              setDateFilter(val);
+              setPage(1);
+            }}
           />
+          <div className="dash-mini-tabs" role="tablist" aria-label="Payment date scope">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={dateFilter === selectedDate}
+              className={`dash-mini-tab ${dateFilter === selectedDate ? "active" : ""}`}
+              onClick={() => {
+                setDateFilter(selectedDate);
+                setPage(1);
+              }}
+            >
+              {formatDisplayDate(selectedDate)}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={dateFilter === ""}
+              className={`dash-mini-tab ${dateFilter === "" ? "active" : ""}`}
+              onClick={() => {
+                setDateFilter("");
+                setPage(1);
+              }}
+            >
+              All Dates
+            </button>
+          </div>
+          <div className="search-input-wrap" style={{ flex: "1 1 200px", maxWidth: 300 }}>
+            <Search size={15} className="search-input-icon" />
+            <input
+              type="text"
+              className="input"
+              placeholder="Search ticket no., payer, bank..."
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setPage(1);
+              }}
+            />
+          </div>
         </div>
       </div>
 
@@ -431,7 +496,7 @@ export default function PaymentsPage() {
                 <thead>
                   <tr>
                     <th>Date</th>
-                    <th>Vch No.</th>
+                    <th>Updated</th>
                     <th>Ticket / Ref</th>
                     <th>Person</th>
                     <th>Account &amp; Type</th>
@@ -446,17 +511,36 @@ export default function PaymentsPage() {
                     return (
                       <tr key={tx.id}>
                         <td style={{ whiteSpace: "nowrap" }}>{formatDisplayDate(tx.date)}</td>
-                        <td className="mono" style={{ fontSize: 12 }}>{tx.voucherNo}</td>
+                        <td
+                          className="mono"
+                          style={{ whiteSpace: "nowrap", fontSize: 11.5, color: "var(--text-muted)" }}
+                          title={formatDateTime(tx.updatedAt || tx.createdAt)}
+                        >
+                          {formatUpdatedTime(tx.updatedAt || tx.createdAt)}
+                        </td>
                         <td className="mono" style={{ fontWeight: 700, color: "var(--brand-primary)" }}>
                           #{tx.referenceNo || "—"}
                         </td>
                         <td style={{ fontWeight: 600 }}>{tx.personName}</td>
                         <td>
-                          <span className={`badge ${isRefund ? "badge-red" : tx.ledger === "Cash" ? "badge-green" : "badge-blue"}`}>
-                            {isRefund ? "Refund" : tx.ledger === "Cash" ? "Cash Counter" : tx.bankAccountName || tx.paymentMethod}
+                          <span
+                            className={`badge ${isRefund ? "badge-red" : tx.ledger === "Cash" ? "badge-green" : "badge-blue"}`}
+                            title={tx.bankAccountName || undefined}
+                          >
+                            {isRefund
+                              ? "Refund"
+                              : tx.ledger === "Cash"
+                              ? "Cash Counter"
+                              : formatBankInitials(tx.bankAccountName) || tx.paymentMethod}
                           </span>
                         </td>
-                        <td>{tx.recordedBy}</td>
+                        <td
+                          className="mono"
+                          style={{ fontWeight: 600, whiteSpace: "nowrap" }}
+                          title={tx.recordedBy}
+                        >
+                          {formatNameInitials(tx.recordedBy)}
+                        </td>
                         <td style={{ color: "var(--text-secondary)", maxWidth: 280 }}>{tx.remarks}</td>
                         <td className={isRefund ? "ledger-cr" : "ledger-dr"}>
                           {isRefund ? "−" : "+"}
@@ -496,6 +580,9 @@ export default function PaymentsPage() {
                 ) : (
                   filteredTickets.slice((page - 1) * 25, page * 25).map((t) => {
                     const due = t.paymentStatus === "Refund" ? 0 : Math.max(0, t.rate - t.paidAmount);
+                    const hasDistinctPayer =
+                      Boolean(t.payingName?.trim()) &&
+                      t.payingName.trim().toLowerCase() !== t.customerName.trim().toLowerCase();
                     return (
                       <tr key={t.id}>
                         <td>
@@ -508,12 +595,18 @@ export default function PaymentsPage() {
                         </td>
                         <td>
                           <div style={{ fontWeight: 600 }}>{t.customerName}</div>
-                          <div style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
-                            Payer: {t.payingName || t.customerName}
-                          </div>
+                          {hasDistinctPayer && (
+                            <div style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
+                              Payer: {t.payingName}
+                            </div>
+                          )}
                         </td>
-                        <td style={{ whiteSpace: "nowrap" }}>
-                          {t.fromLocation} – {t.toLocation}
+                        <td
+                          className="mono"
+                          style={{ whiteSpace: "nowrap", fontWeight: 600 }}
+                          title={`${t.fromLocation} – ${t.toLocation}`}
+                        >
+                          {formatRoute(t.fromLocation, t.toLocation)}
                         </td>
                         <td>
                           <span
@@ -540,12 +633,21 @@ export default function PaymentsPage() {
                           </span>
                         </td>
                         <td>
-                          <div style={{ fontWeight: 600, fontSize: 12.5 }}>
+                          <div
+                            style={{ fontWeight: 600, fontSize: 12.5, whiteSpace: "nowrap" }}
+                            title={t.bankAccountName || undefined}
+                          >
                             {t.paymentMethod === "None" ? "Unpaid" : t.paymentMethod}
-                            {t.bankAccountName ? ` · ${t.bankAccountName}` : ""}
+                            {t.bankAccountName ? ` · ${formatBankInitials(t.bankAccountName)}` : ""}
                           </div>
-                          <div style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
-                            Staff: {t.whoReceivedPayment || "—"}
+                          <div
+                            style={{ fontSize: 11.5, color: "var(--text-muted)" }}
+                            title={t.whoReceivedPayment || undefined}
+                          >
+                            Staff:{" "}
+                            <span className="mono" style={{ fontWeight: 600 }}>
+                              {t.whoReceivedPayment ? formatNameInitials(t.whoReceivedPayment) : "—"}
+                            </span>
                           </div>
                         </td>
                         <td className="num" style={{ fontWeight: 600 }}>{formatNPR(t.rate)}</td>
@@ -640,8 +742,8 @@ export default function PaymentsPage() {
                   Record Payment — #{collectingTicket.ticketNumber}
                 </h2>
                 <p className="card-subtitle">
-                  {collectingTicket.customerName} ({collectingTicket.fromLocation} –{" "}
-                  {collectingTicket.toLocation}) · Due:{" "}
+                  {collectingTicket.customerName} (
+                  {formatRoute(collectingTicket.fromLocation, collectingTicket.toLocation)}) · Due:{" "}
                   <strong>
                     {formatNPR(Math.max(0, collectingTicket.rate - collectingTicket.paidAmount))}
                   </strong>
@@ -732,13 +834,11 @@ export default function PaymentsPage() {
                         Date of Payment <span className="field-req">*</span>
                       </span>
                     </label>
-                    <input
+                    <DateInput
                       id="collect-date"
-                      type="date"
-                      className="input"
                       value={payDate}
-                      onChange={(e) => setPayDate(e.target.value)}
-                      required
+                      onChange={(val) => val && setPayDate(val)}
+                      ariaLabel="Date of Payment"
                     />
                   </div>
                   <div className="field">
@@ -921,13 +1021,11 @@ export default function PaymentsPage() {
                         Refund Date <span className="field-req">*</span>
                       </span>
                     </label>
-                    <input
+                    <DateInput
                       id="pay-ref-date"
-                      type="date"
-                      className="input"
                       value={refundDate}
-                      onChange={(e) => setRefundDate(e.target.value)}
-                      required
+                      onChange={(val) => val && setRefundDate(val)}
+                      ariaLabel="Refund Date"
                     />
                   </div>
                   <StaffSelect

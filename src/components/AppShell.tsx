@@ -30,7 +30,7 @@ import {
   X,
 } from "lucide-react";
 import { useStore } from "@/context/StoreContext";
-import { formatNPR } from "@/lib/format";
+import { formatBankInitials, formatNPR } from "@/lib/format";
 import { formatBSDate } from "@/lib/nepaliDate";
 import DateInput from "@/components/DateInput";
 import LoginClient from "@/app/login/LoginClient";
@@ -80,6 +80,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     calendarMode,
     toggleCalendarMode,
     formatDisplayDate,
+    formatRoute,
     pendingTicketsCount,
     totalPendingReceivables,
     getDailyCashSummary,
@@ -212,7 +213,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             t.customerName.toLowerCase().includes(q) ||
             t.payingName.toLowerCase().includes(q) ||
             t.contactNumber.includes(q) ||
-            `${t.fromLocation} ${t.toLocation}`.toLowerCase().includes(q)
+            `${t.fromLocation} ${t.toLocation} ${formatRoute(t.fromLocation, t.toLocation)}`
+              .toLowerCase()
+              .includes(q)
         )
         .slice(0, 5),
       transactions: state.transactions
@@ -223,11 +226,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             tx.personName.toLowerCase().includes(q) ||
             (tx.referenceNo ?? "").toLowerCase().includes(q) ||
             (tx.bankAccountName ?? "").toLowerCase().includes(q) ||
+            formatBankInitials(tx.bankAccountName).toLowerCase().includes(q) ||
             tx.type.toLowerCase().includes(q)
         )
         .slice(0, 5),
     };
-  }, [searchQuery, state.tickets, state.transactions]);
+  }, [searchQuery, state.tickets, state.transactions, formatRoute]);
 
   const renderToastStack = () => (
     <div className="toast-stack" aria-live="assertive" role="status">
@@ -724,8 +728,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                       </span>
                       <div style={{ flex: 1 }}>
                         <div style={{ fontWeight: 600, fontSize: 13 }}>{t.customerName}</div>
-                        <div style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
-                          {t.fromLocation} – {t.toLocation} · {formatDisplayDate(t.dateOfBooking)}
+                        <div
+                          style={{ fontSize: 11.5, color: "var(--text-muted)" }}
+                          title={`${t.fromLocation} – ${t.toLocation}`}
+                        >
+                          <span className="mono" style={{ fontWeight: 600 }}>
+                            {formatRoute(t.fromLocation, t.toLocation)}
+                          </span>{" "}
+                          · {formatDisplayDate(t.dateOfBooking)}
                         </div>
                       </div>
                       <div style={{ textAlign: "right" }}>
@@ -779,7 +789,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                           {tx.remarks}
                         </div>
                         <div style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
-                          {tx.type} {tx.bankAccountName ? `· ${tx.bankAccountName}` : ""} · {formatDisplayDate(tx.date)}
+                          {tx.type}{" "}
+                          {tx.bankAccountName ? `· ${formatBankInitials(tx.bankAccountName)}` : ""} ·{" "}
+                          {formatDisplayDate(tx.date)}
                         </div>
                       </div>
                       <div className="num" style={{ fontWeight: 700, fontSize: 13 }}>

@@ -21,7 +21,7 @@ import {
   Vault,
 } from "lucide-react";
 import { useStore } from "@/context/StoreContext";
-import { formatNPR, formatShortDate } from "@/lib/format";
+import { formatBankInitials, formatDateTime, formatNPR, formatShortDate, formatUpdatedTime } from "@/lib/format";
 import { formatBSDate } from "@/lib/nepaliDate";
 
 function shiftIsoDate(isoDate: string, daysDelta: number): string {
@@ -67,6 +67,7 @@ export default function DashboardPage() {
     selectedDate,
     calendarMode,
     formatDisplayDate,
+    formatRoute,
     bankSummary,
     bankAccountSummaries,
     getDailyCashSummary,
@@ -77,27 +78,55 @@ export default function DashboardPage() {
     pushToast,
   } = useStore();
 
-  const [mixPeriod, setMixPeriod] = useState<MixPeriod>("month");
-  const [ticketTab, setTicketTab] = useState<TicketTab>("recent");
+  const [mixPeriod, setMixPeriod] = useState<MixPeriod>("today");
+  const [ticketTab, setTicketTab] = useState<TicketTab>("today");
   const [rightTab, setRightTab] = useState<RightTab>("vouchers");
   const [activeDayIso, setActiveDayIso] = useState<string | null>(null);
+  const [syncedTopDate, setSyncedTopDate] = useState<string>(selectedDate);
   const [isRefreshing, setIsRefreshing] = useState(false);
+
+  if (syncedTopDate !== selectedDate) {
+    setSyncedTopDate(selectedDate);
+    setActiveDayIso(null);
+  }
 
   const dailyCash = getDailyCashSummary(selectedDate);
 
-  // Today's KPIs
+  // Selected-date (default: Today) KPIs
   const todayStats = useMemo(() => {
     const todaysTickets = state.tickets.filter((t) => t.dateOfBooking === selectedDate);
     const activeTickets = todaysTickets.filter((t) => t.paymentStatus !== "Refund");
     const totalSales = activeTickets.reduce((sum, t) => sum + t.rate, 0);
-    const collectedToday = state.transactions
-      .filter(
-        (tx) =>
-          tx.date === selectedDate &&
-          tx.category === "Ticket Payment" &&
-          (tx.type === "Cash In" || tx.type === "Bank Deposit")
-      )
-      .reduce((sum, tx) => sum + tx.amount, 0);
+    let pendingDue = 0;
+    let pendingCount = 0;
+    for (const t of activeTickets) {
+      if (t.paymentStatus === "Paid") continue;
+      const due = Math.max(0, t.rate - t.paidAmount);
+      if (due > 0) {
+        pendingDue += due;
+        pendingCount += 1;
+      }
+    }
+
+    let collectedToday = 0;
+    let dayBankDeposits = 0;
+    let dayBankWithdrawals = 0;
+
+    for (const tx of state.transactions) {
+      if (tx.date !== selectedDate) continue;
+      if (
+        tx.category === "Ticket Payment" &&
+        (tx.type === "Cash In" || tx.type === "Bank Deposit")
+      ) {
+        collectedToday += tx.amount;
+      }
+      if (tx.type === "Bank Deposit" || tx.type === "Cash to Bank Transfer") {
+        dayBankDeposits += tx.amount;
+      } else if (tx.type === "Bank Withdrawal") {
+        dayBankWithdrawals += tx.amount;
+      }
+    }
+
     const collectionPct = totalSales > 0 ? Math.min(100, Math.round((collectedToday / totalSales) * 100)) : 0;
 
     return {
@@ -105,8 +134,20 @@ export default function DashboardPage() {
       totalSales,
       collectedToday,
       collectionPct,
+      pendingDue,
+      pendingCount,
+      dayBankDeposits,
+      dayBankWithdrawals,
+      dayBankNet: dayBankDeposits - dayBankWithdrawals,
     };
   }, [state.tickets, state.transactions, selectedDate]);
+
+  const selectedSystemBalance = useMemo(() => {
+    const upToDate = state.systemBalances
+      .filter((s) => s.date <= selectedDate)
+      .sort((a, b) => b.date.localeCompare(a.date));
+    return upToDate[0] ?? latestSystemBalance;
+  }, [state.systemBalances, selectedDate, latestSystemBalance]);
 
   // 7-day trend ending on selectedDate
   const sevenDaySeries = useMemo(() => {
@@ -219,22 +260,25 @@ export default function DashboardPage() {
     return [...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 7);
   }, [state.tickets, ticketTab, selectedDate]);
 
-  // Recent vouchers
+  // Selected-date vouchers (sorted by updated time DESC)
   const recentVouchers = useMemo(
     () =>
-      [...state.transactions]
-        .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))
+      state.transactions
+        .filter((tx) => tx.date === selectedDate)
+        .sort((a, b) => (b.updatedAt || b.createdAt).localeCompare(a.updatedAt || a.createdAt))
         .slice(0, 7),
-    [state.transactions]
+    [state.transactions, selectedDate]
   );
 
-  // Top routes
+  // Selected-date top routes
   const topRoutes = useMemo(() => {
-    const map = new Map<string, { route: string; sales: number; count: number }>();
+    const map = new Map<string, { route: string; fullRoute: string; sales: number; count: number }>();
     for (const t of state.tickets) {
+      if (t.dateOfBooking !== selectedDate) continue;
       if (t.paymentStatus === "Refund") continue;
-      const route = `${t.fromLocation} → ${t.toLocation}`;
-      const existing = map.get(route) || { route, sales: 0, count: 0 };
+      const route = formatRoute(t.fromLocation, t.toLocation, " → ");
+      const fullRoute = `${t.fromLocation} → ${t.toLocation}`;
+      const existing = map.get(route) || { route, fullRoute, sales: 0, count: 0 };
       existing.sales += t.rate;
       existing.count += 1;
       map.set(route, existing);
@@ -242,7 +286,7 @@ export default function DashboardPage() {
     const sorted = [...map.values()].sort((a, b) => b.sales - a.sales).slice(0, 6);
     const maxSales = sorted[0]?.sales || 1;
     return { sorted, maxSales };
-  }, [state.tickets]);
+  }, [state.tickets, selectedDate, formatRoute]);
 
   const needsSetup = (state.locations || []).length === 0 || state.staff.length === 0;
 
@@ -357,14 +401,20 @@ export default function DashboardPage() {
         </Link>
 
         <Link href="/payments" className="kpi-card">
-          <div className={`kpi-icon ${totalPendingReceivables > 0 ? "amber" : "green"}`}>
+          <div className={`kpi-icon ${todayStats.pendingDue > 0 ? "amber" : "green"}`}>
             <AlertCircle size={22} />
           </div>
           <div className="kpi-body">
             <div className="kpi-label">Pending Dues</div>
-            <div className="kpi-value">{formatNPR(totalPendingReceivables)}</div>
+            <div className="kpi-value">{formatNPR(todayStats.pendingDue)}</div>
             <div className="kpi-meta">
-              {pendingTicketsCount > 0 ? `${pendingTicketsCount} unsettled` : "All settled"}
+              <span>{todayStats.pendingCount > 0 ? `${todayStats.pendingCount} unsettled` : "All settled"}</span>
+              {totalPendingReceivables > 0 && (
+                <>
+                  <span>·</span>
+                  <span>All {formatNPR(totalPendingReceivables)}</span>
+                </>
+              )}
             </div>
           </div>
         </Link>
@@ -395,8 +445,15 @@ export default function DashboardPage() {
             <div className="kpi-label">Bank &amp; Wallets</div>
             <div className="kpi-value">{formatNPR(bankSummary.closingBalance)}</div>
             <div className="kpi-meta">
-              {bankAccountSummaries.length}{" "}
-              {bankAccountSummaries.length === 1 ? "account" : "accounts"}
+              <span>
+                {bankAccountSummaries.length}{" "}
+                {bankAccountSummaries.length === 1 ? "account" : "accounts"}
+              </span>
+              <span>·</span>
+              <span>
+                {todayStats.dayBankNet >= 0 ? "+" : ""}
+                {formatNPR(todayStats.dayBankNet)}
+              </span>
             </div>
           </div>
         </Link>
@@ -711,12 +768,12 @@ export default function DashboardPage() {
                     System Balance
                   </div>
                   <div style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
-                    {latestSystemBalance ? formatDisplayDate(latestSystemBalance.date) : "Not recorded"}
+                    {selectedSystemBalance ? formatDisplayDate(selectedSystemBalance.date) : "Not recorded"}
                   </div>
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
                   <span className="num" style={{ fontSize: 17, fontWeight: 800, color: "var(--brand-navy)" }}>
-                    {latestSystemBalance ? formatNPR(latestSystemBalance.amount) : "—"}
+                    {selectedSystemBalance ? formatNPR(selectedSystemBalance.amount) : "—"}
                   </span>
                   <Link href="/balances" className="btn btn-secondary btn-xs">
                     Update
@@ -741,8 +798,16 @@ export default function DashboardPage() {
           </div>
           <div className="card-body stack-14">
             <div className="bank-balance-hero">
-              <div style={{ fontSize: 12, fontWeight: 600, color: "var(--text-secondary)" }}>
-                Total Balance
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                <span style={{ fontSize: 12, fontWeight: 600, color: "var(--text-secondary)" }}>
+                  Closing Balance
+                </span>
+                <span style={{ fontSize: 11.5, color: "var(--text-muted)", fontWeight: 600 }}>
+                  Opening{" "}
+                  <strong className="num" style={{ color: "var(--brand-navy)" }}>
+                    {formatNPR(bankSummary.openingBalance)}
+                  </strong>
+                </span>
               </div>
               <div
                 className="num"
@@ -769,7 +834,7 @@ export default function DashboardPage() {
                   </span>
                 </div>
                 <span className="num" style={{ fontWeight: 700, color: "var(--green-text)" }}>
-                  {formatNPR(bankSummary.totalDeposits)}
+                  {formatNPR(todayStats.dayBankDeposits)}
                 </span>
               </div>
 
@@ -783,7 +848,7 @@ export default function DashboardPage() {
                   </span>
                 </div>
                 <span className="num" style={{ fontWeight: 700, color: "var(--red-text)" }}>
-                  {formatNPR(bankSummary.totalWithdrawals)}
+                  {formatNPR(todayStats.dayBankWithdrawals)}
                 </span>
               </div>
             </div>
@@ -825,20 +890,20 @@ export default function DashboardPage() {
                 <button
                   type="button"
                   role="tab"
-                  aria-selected={ticketTab === "recent"}
-                  className={`dash-mini-tab ${ticketTab === "recent" ? "active" : ""}`}
-                  onClick={() => setTicketTab("recent")}
-                >
-                  Recent
-                </button>
-                <button
-                  type="button"
-                  role="tab"
                   aria-selected={ticketTab === "today"}
                   className={`dash-mini-tab ${ticketTab === "today" ? "active" : ""}`}
                   onClick={() => setTicketTab("today")}
                 >
                   Today
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={ticketTab === "recent"}
+                  className={`dash-mini-tab ${ticketTab === "recent" ? "active" : ""}`}
+                  onClick={() => setTicketTab("recent")}
+                >
+                  Recent
                 </button>
                 <button
                   type="button"
@@ -893,8 +958,12 @@ export default function DashboardPage() {
                           </div>
                         </td>
                         <td style={{ fontWeight: 600 }}>{t.customerName}</td>
-                        <td style={{ whiteSpace: "nowrap", fontSize: 12.5 }}>
-                          {t.fromLocation} → {t.toLocation}
+                        <td
+                          className="mono"
+                          style={{ whiteSpace: "nowrap", fontSize: 12.5, fontWeight: 600 }}
+                          title={`${t.fromLocation} → ${t.toLocation}`}
+                        >
+                          {formatRoute(t.fromLocation, t.toLocation, " → ")}
                         </td>
                         <td className="num">
                           <div style={{ fontWeight: 700 }}>{formatNPR(t.rate, false)}</div>
@@ -946,7 +1015,7 @@ export default function DashboardPage() {
                 <BookOpen size={17} />
               </div>
               <h2 className="card-title">
-                {rightTab === "vouchers" ? "Recent Vouchers" : "Top Routes"}
+                {rightTab === "vouchers" ? "Day Ledger" : "Day Routes"}
               </h2>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -985,7 +1054,7 @@ export default function DashboardPage() {
               <table className="table">
                 <thead>
                   <tr>
-                    <th>Voucher</th>
+                    <th>Updated</th>
                     <th>Particulars</th>
                     <th className="num">Amount</th>
                   </tr>
@@ -1004,12 +1073,18 @@ export default function DashboardPage() {
                       return (
                         <tr key={tx.id}>
                           <td>
-                            <div className="mono" style={{ fontWeight: 700, fontSize: 12, color: "var(--brand-navy)" }}>
-                              {tx.voucherNo}
+                            <div
+                              className="mono"
+                              style={{ fontWeight: 600, fontSize: 11.5, color: "var(--text-secondary)", whiteSpace: "nowrap" }}
+                              title={formatDateTime(tx.updatedAt || tx.createdAt)}
+                            >
+                              {formatUpdatedTime(tx.updatedAt || tx.createdAt)}
                             </div>
-                            <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
-                              {formatDisplayDate(tx.date)}
-                            </div>
+                            {tx.referenceNo && (
+                              <div className="mono" style={{ fontSize: 11, fontWeight: 700, color: "var(--brand-primary)" }}>
+                                {tx.ticketId ? `#${tx.referenceNo}` : tx.referenceNo}
+                              </div>
+                            )}
                           </td>
                           <td>
                             <div
@@ -1025,9 +1100,12 @@ export default function DashboardPage() {
                             >
                               {tx.remarks}
                             </div>
-                            <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
+                            <div
+                              style={{ fontSize: 11, color: "var(--text-muted)" }}
+                              title={tx.bankAccountName || undefined}
+                            >
                               {tx.type}
-                              {tx.bankAccountName ? ` · ${tx.bankAccountName}` : ""}
+                              {tx.bankAccountName ? ` · ${formatBankInitials(tx.bankAccountName)}` : ""}
                             </div>
                           </td>
                           <td

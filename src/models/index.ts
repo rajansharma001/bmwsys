@@ -560,6 +560,11 @@ export function toTransactionDTO(doc: ITransactionDoc): Transaction {
     createdAt: doc.createdAt
       ? new Date(doc.createdAt).toISOString()
       : new Date().toISOString(),
+    updatedAt: doc.updatedAt
+      ? new Date(doc.updatedAt).toISOString()
+      : doc.createdAt
+      ? new Date(doc.createdAt).toISOString()
+      : new Date().toISOString(),
   };
 }
 

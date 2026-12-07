@@ -13,7 +13,7 @@ interface ReceiptModalProps {
 }
 
 export default function ReceiptModal({ ticket, onClose }: ReceiptModalProps) {
-  const { state, formatDisplayDate } = useStore();
+  const { state, formatDisplayDate, formatRoute } = useStore();
 
   useEffect(() => {
     if (!ticket) return;
@@ -99,8 +99,8 @@ export default function ReceiptModal({ ticket, onClose }: ReceiptModalProps) {
               </div>
               <div className="receipt-kv">
                 <span className="receipt-k">Travel Route (From – To)</span>
-                <span className="receipt-v">
-                  {ticket.fromLocation} – {ticket.toLocation}
+                <span className="receipt-v mono" title={`${ticket.fromLocation} – ${ticket.toLocation}`}>
+                  {formatRoute(ticket.fromLocation, ticket.toLocation)}
                 </span>
               </div>
               <div className="receipt-kv">

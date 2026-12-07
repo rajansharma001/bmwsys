@@ -181,6 +181,8 @@ interface StoreContextValue {
   calendarMode: "AD" | "BS";
   toggleCalendarMode: () => void;
   formatDisplayDate: (isoDate: string) => string;
+  formatLocationCode: (locationName: string) => string;
+  formatRoute: (from: string, to: string, sep?: string) => string;
   knownLocations: string[];
   knownStaff: string[];
   defaultBankAccount: BankAccount | null;
@@ -572,6 +574,34 @@ export function StoreProvider({
     return list.sort((a, b) => a.localeCompare(b));
   }, [state.locations, state.tickets]);
 
+  const locationCodeMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const loc of state.locations || []) {
+      const cleanName = (loc.name || "").trim().toLowerCase();
+      const cleanCode = (loc.code || "").trim().toUpperCase();
+      if (cleanName && cleanCode) {
+        map.set(cleanName, cleanCode);
+      }
+    }
+    return map;
+  }, [state.locations]);
+
+  const formatLocationCode = useCallback(
+    (locationName: string) => {
+      const clean = (locationName || "").trim();
+      if (!clean) return "";
+      return locationCodeMap.get(clean.toLowerCase()) || clean;
+    },
+    [locationCodeMap]
+  );
+
+  const formatRoute = useCallback(
+    (from: string, to: string, sep = " – ") => {
+      return `${formatLocationCode(from)}${sep}${formatLocationCode(to)}`;
+    },
+    [formatLocationCode]
+  );
+
   // Dynamic Staff Dropdown options: strictly MongoDB Staff directory (never injects "Admin")
   const knownStaff = useMemo(() => {
     const list: string[] = [];
@@ -594,14 +624,27 @@ export function StoreProvider({
       state.bankAccounts.find((b) => b.isDefault)?.id ?? state.bankAccounts[0]?.id;
 
     return state.bankAccounts.map((account) => {
+      let priorDeposits = 0;
+      let priorWithdrawals = 0;
       let ticketDeposits = 0;
       let cashToBankDeposits = 0;
       let otherDeposits = 0;
       let totalWithdrawals = 0;
 
       for (const tx of state.transactions) {
+        if (selectedDate && tx.date > selectedDate) continue;
         const txAccId = tx.bankAccountId || defaultId;
         if (txAccId !== account.id) continue;
+
+        const isPrior = Boolean(selectedDate && tx.date < selectedDate);
+        if (isPrior) {
+          if (tx.type === "Bank Deposit" || tx.type === "Cash to Bank Transfer") {
+            priorDeposits += tx.amount;
+          } else if (tx.type === "Bank Withdrawal") {
+            priorWithdrawals += tx.amount;
+          }
+          continue;
+        }
 
         if (tx.type === "Bank Deposit") {
           if (tx.category === "Ticket Payment") ticketDeposits += tx.amount;
@@ -613,12 +656,14 @@ export function StoreProvider({
         }
       }
 
+      // Today's opening balance = yesterday's closing balance (initial opening + all prior net movements)
+      const carriedOpening = account.openingBalance + priorDeposits - priorWithdrawals;
       const totalDeposits = ticketDeposits + cashToBankDeposits + otherDeposits;
-      const closingBalance = account.openingBalance + totalDeposits - totalWithdrawals;
+      const closingBalance = carriedOpening + totalDeposits - totalWithdrawals;
 
       return {
         account,
-        openingBalance: account.openingBalance,
+        openingBalance: carriedOpening,
         ticketDeposits,
         cashToBankDeposits,
         otherDeposits,
@@ -627,7 +672,7 @@ export function StoreProvider({
         closingBalance,
       };
     });
-  }, [state.bankAccounts, state.transactions]);
+  }, [state.bankAccounts, state.transactions, selectedDate]);
 
   const defaultBankAccount = useMemo(
     () => state.bankAccounts.find((b) => b.isDefault) ?? state.bankAccounts[0] ?? null,
@@ -661,29 +706,35 @@ export function StoreProvider({
     (date: string): DailyCashSummary => {
       const existingClosing = state.dailyClosings.find((c) => c.date === date);
 
-      let openingCash = existingClosing?.openingCash ?? 0;
-      if (!existingClosing) {
-        // Carry forward chronologically from the latest prior DailyCashClosing record
-        // AND include all intermediate cash movements up to (but excluding) `date`
-        // so Dashboard, Daily Cash, and Cash Ledger stay 100% reconciled across all dates!
-        const priorClosings = state.dailyClosings
-          .filter((c) => c.date < date)
-          .sort((a, b) => b.date.localeCompare(a.date));
+      const priorClosings = state.dailyClosings
+        .filter((c) => c.date < date)
+        .sort((a, b) => b.date.localeCompare(a.date));
 
+      const hasPriorCashTxn = state.transactions.some(
+        (txn) =>
+          txn.date < date &&
+          (txn.type === "Cash In" ||
+            txn.type === "Cash Out" ||
+            txn.type === "Cash to Bank Transfer")
+      );
+
+      // Today's opening cash always carries forward yesterday's closing cash whenever prior history exists.
+      // Only on the very first day (no prior closings or cash txns) use this day's saved openingCash seed.
+      let openingCash = 0;
+      if (priorClosings.length > 0 || hasPriorCashTxn) {
         let anchorDate = "";
         let includeAnchorDateTxns = false;
 
-        if (priorClosings.length > 0) {
-          const latestPrior = priorClosings[0];
-          if (latestPrior.actualClosingCash !== null) {
-            openingCash = latestPrior.actualClosingCash;
-            anchorDate = latestPrior.date;
-            includeAnchorDateTxns = false; // Transactions on anchorDate are already inside actualClosingCash
-          } else {
-            openingCash = latestPrior.openingCash;
-            anchorDate = latestPrior.date;
-            includeAnchorDateTxns = true; // Anchor day wasn't closed yet, so include its cash txns too
-          }
+        const latestClosedPrior = priorClosings.find((c) => c.actualClosingCash !== null);
+        if (latestClosedPrior && latestClosedPrior.actualClosingCash !== null) {
+          openingCash = latestClosedPrior.actualClosingCash;
+          anchorDate = latestClosedPrior.date;
+          includeAnchorDateTxns = false; // Transactions on anchorDate are already inside actualClosingCash
+        } else if (priorClosings.length > 0) {
+          const earliestPrior = priorClosings[priorClosings.length - 1];
+          openingCash = earliestPrior.openingCash;
+          anchorDate = earliestPrior.date;
+          includeAnchorDateTxns = true; // Anchor day wasn't closed, so include its cash txns too
         }
 
         for (const txn of state.transactions) {
@@ -699,6 +750,8 @@ export function StoreProvider({
             openingCash -= txn.amount;
           }
         }
+      } else {
+        openingCash = existingClosing?.openingCash ?? 0;
       }
 
       let ticketCashIn = 0;
@@ -1225,6 +1278,8 @@ export function StoreProvider({
       calendarMode,
       toggleCalendarMode,
       formatDisplayDate,
+      formatLocationCode,
+      formatRoute,
       knownLocations,
       knownStaff,
       defaultBankAccount,
@@ -1281,6 +1336,8 @@ export function StoreProvider({
       calendarMode,
       toggleCalendarMode,
       formatDisplayDate,
+      formatLocationCode,
+      formatRoute,
       knownLocations,
       knownStaff,
       defaultBankAccount,

@@ -22,7 +22,7 @@ import StaffSelect from "@/components/StaffSelect";
 import TablePagination from "@/components/TablePagination";
 import DateInput from "@/components/DateInput";
 import { PrintFooter, PrintLetterhead } from "@/components/PrintHeader";
-import { exportToCSV, formatDDMMYYYY, formatNPR } from "@/lib/format";
+import { exportToCSV, formatDateTime, formatDDMMYYYY, formatNameInitials, formatNPR, formatUpdatedTime } from "@/lib/format";
 import { PaymentMethod, Transaction, TransactionCategory, TransactionType } from "@/types";
 
 type EntryDirection = "in" | "out";
@@ -61,8 +61,15 @@ export default function TransactionsLedgerPage() {
   } = useStore();
 
   const [query, setQuery] = useState("");
-  const [dateFilter, setDateFilter] = useState("");
+  const [dateFilter, setDateFilter] = useState(selectedDate);
+  const [syncedTopDate, setSyncedTopDate] = useState(selectedDate);
   const [page, setPage] = useState(1);
+
+  if (syncedTopDate !== selectedDate) {
+    setSyncedTopDate(selectedDate);
+    setDateFilter(selectedDate);
+    setPage(1);
+  }
   const [voucherModalOpen, setVoucherModalOpen] = useState(false);
   const [editingTxn, setEditingTxn] = useState<Transaction | null>(null);
 
@@ -193,16 +200,17 @@ export default function TransactionsLedgerPage() {
     let displayOpeningDate = openingDate;
     let displayClosing = running;
 
-    if (dateFilter && !q) {
+    if (dateFilter) {
       displayOpeningDate = dateFilter;
       const priorRows = allRows.filter(({ tx }) => tx.date < dateFilter);
+      const dayAllRows = allRows.filter(({ tx }) => tx.date === dateFilter);
       displayOpening =
         priorRows.length > 0
           ? priorRows[priorRows.length - 1].runningBalance
           : openingBalance;
       displayClosing =
-        visibleRows.length > 0
-          ? visibleRows[visibleRows.length - 1].runningBalance
+        dayAllRows.length > 0
+          ? dayAllRows[dayAllRows.length - 1].runningBalance
           : displayOpening;
     }
 
@@ -221,9 +229,10 @@ export default function TransactionsLedgerPage() {
 
   const handleExportLedgerCSV = () => {
     exportToCSV(
-      `combined-ledger-${selectedDate}.csv`,
+      `combined-ledger-${dateFilter || selectedDate}.csv`,
       [
         "Date",
+        "Updated",
         "Voucher No.",
         "Ticket / Ref",
         "Particulars",
@@ -236,6 +245,7 @@ export default function TransactionsLedgerPage() {
       [
         [
           formatDDMMYYYY(ledgerBook.openingDate),
+          "—",
           "OPENING",
           "—",
           "Opening Balance Brought Forward (B/F)",
@@ -247,6 +257,7 @@ export default function TransactionsLedgerPage() {
         ],
         ...ledgerBook.rows.map((r) => [
           formatDDMMYYYY(r.tx.date),
+          formatDateTime(r.tx.updatedAt || r.tx.createdAt),
           r.tx.voucherNo,
           r.tx.referenceNo ?? "",
           r.tx.remarks,
@@ -259,7 +270,8 @@ export default function TransactionsLedgerPage() {
           r.runningBalance,
         ]),
         [
-          formatDDMMYYYY(selectedDate),
+          formatDDMMYYYY(dateFilter || selectedDate),
+          "—",
           "CLOSING",
           "—",
           "Closing Balance Carried Forward (C/F)",
@@ -388,13 +400,40 @@ export default function TransactionsLedgerPage() {
             }}
           />
 
-          {(query || dateFilter) && (
+          <div className="dash-mini-tabs" role="tablist" aria-label="Ledger date scope">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={dateFilter === selectedDate}
+              className={`dash-mini-tab ${dateFilter === selectedDate ? "active" : ""}`}
+              onClick={() => {
+                setDateFilter(selectedDate);
+                setPage(1);
+              }}
+            >
+              {formatDisplayDate(selectedDate)}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={dateFilter === ""}
+              className={`dash-mini-tab ${dateFilter === "" ? "active" : ""}`}
+              onClick={() => {
+                setDateFilter("");
+                setPage(1);
+              }}
+            >
+              All Dates
+            </button>
+          </div>
+
+          {(query || (dateFilter && dateFilter !== selectedDate)) && (
             <button
               type="button"
               className="btn btn-ghost btn-sm"
               onClick={() => {
                 setQuery("");
-                setDateFilter("");
+                setDateFilter(selectedDate);
                 setPage(1);
               }}
             >
@@ -428,7 +467,7 @@ export default function TransactionsLedgerPage() {
             <thead>
               <tr>
                 <th>Date</th>
-                <th>Vch No.</th>
+                <th>Updated</th>
                 <th>Ref / Ticket</th>
                 <th>Particulars</th>
                 <th>Method</th>
@@ -443,7 +482,7 @@ export default function TransactionsLedgerPage() {
             <tbody>
               <tr className="ledger-opening-row">
                 <td style={{ whiteSpace: "nowrap" }}>{formatDisplayDate(ledgerBook.openingDate)}</td>
-                <td className="mono" style={{ fontSize: 11.5 }}>B/F</td>
+                <td>—</td>
                 <td>—</td>
                 <td>Opening Balance Brought Forward</td>
                 <td>—</td>
@@ -457,7 +496,9 @@ export default function TransactionsLedgerPage() {
                 <tr>
                   <td colSpan={9} className="empty-state">
                     <ArrowLeftRight size={24} opacity={0.35} />
-                    <div className="empty-state-title">No ledger vouchers</div>
+                    <div className="empty-state-title">
+                      {dateFilter ? `No vouchers on ${formatDisplayDate(dateFilter)}` : "No ledger vouchers"}
+                    </div>
                   </td>
                 </tr>
               ) : (
@@ -477,8 +518,12 @@ export default function TransactionsLedgerPage() {
                     return (
                       <tr key={tx.id}>
                         <td style={{ whiteSpace: "nowrap" }}>{formatDisplayDate(tx.date)}</td>
-                        <td className="mono" style={{ fontSize: 12, color: "var(--text-secondary)" }}>
-                          {tx.voucherNo}
+                        <td
+                          className="mono"
+                          style={{ whiteSpace: "nowrap", fontSize: 11.5, color: "var(--text-muted)" }}
+                          title={formatDateTime(tx.updatedAt || tx.createdAt)}
+                        >
+                          {formatUpdatedTime(tx.updatedAt || tx.createdAt)}
                         </td>
                         <td className="mono" style={{ fontSize: 12, fontWeight: 700, color: "var(--brand-primary)" }}>
                           {tx.referenceNo ? (tx.ticketId ? `#${tx.referenceNo}` : tx.referenceNo) : "—"}
@@ -486,7 +531,10 @@ export default function TransactionsLedgerPage() {
                         <td style={{ maxWidth: 340 }}>
                           <div style={{ fontWeight: 600 }}>{tx.remarks}</div>
                           <div style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
-                            {tx.personName} · {tx.category}
+                            <span title={tx.personName}>
+                              {tx.isAutoGenerated ? tx.personName : formatNameInitials(tx.personName)}
+                            </span>{" "}
+                            · {tx.category}
                             {isContra && " (Internal transfer · Rs. 0 net)"}
                           </div>
                         </td>

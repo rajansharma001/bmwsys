@@ -20,13 +20,17 @@ import {
   X,
 } from "lucide-react";
 import { useStore } from "@/context/StoreContext";
+import DateInput from "@/components/DateInput";
 import { PrintFooter, PrintLetterhead } from "@/components/PrintHeader";
 import {
   exportToCSV,
+  formatBankInitials,
   formatDateTime,
   formatDDMMYYYY,
+  formatNameInitials,
   formatNPR,
   formatShortDate,
+  formatUpdatedTime,
 } from "@/lib/format";
 import { formatBSDate } from "@/lib/nepaliDate";
 import { BankAccount, BankAccountType, SystemBalanceEntry } from "@/types";
@@ -59,9 +63,10 @@ export default function BalancesPage() {
 
   const [activeTab, setActiveTab] = useState<"bank" | "system" | "comparison">("bank");
 
-  // Bank / eSewa Statement filters
+  // Bank / eSewa Statement filters (defaults to Today / selectedDate, sorted by updatedAt DESC)
   const [selectedBankId, setSelectedBankId] = useState<string>("all");
-  const [bankPeriod, setBankPeriod] = useState<"all" | "daily" | "weekly" | "monthly">("all");
+  const [bankPeriod, setBankPeriod] = useState<"daily" | "weekly" | "monthly" | "all">("daily");
+  const [bankSortDir, setBankSortDir] = useState<"desc" | "asc">("desc");
 
   // Add / Edit Bank or eSewa Account Modal
   const [bankModalOpen, setBankModalOpen] = useState<boolean>(shouldAutoOpenAddBank);
@@ -166,7 +171,7 @@ export default function BalancesPage() {
 
     const openingBalance = selectedAccount
       ? selectedAccount.openingBalance
-      : bankSummary.openingBalance;
+      : state.bankAccounts.reduce((sum, b) => sum + b.openingBalance, 0);
     const openingDate =
       selectedAccount?.openingDate ||
       defaultBankAccount?.openingDate ||
@@ -184,7 +189,11 @@ export default function BalancesPage() {
         const txAccId = tx.bankAccountId || defaultId;
         return txAccId === selectedAccount.id;
       })
-      .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt));
+      .sort(
+        (a, b) =>
+          a.date.localeCompare(b.date) ||
+          (a.updatedAt || a.createdAt).localeCompare(b.updatedAt || b.createdAt)
+      );
 
     let running = openingBalance;
     const withRunning = [];
@@ -240,6 +249,15 @@ export default function BalancesPage() {
     const totalDeposits = filtered.reduce((s, r) => s + r.deposit, 0);
     const totalWithdrawals = filtered.reduce((s, r) => s + r.withdrawal, 0);
 
+    // Sort displayed Bank Ledger rows by updated date (preserving accurate per-row running balance)
+    const sortedRows = [...filtered].sort((a, b) => {
+      const aUpd = a.updatedAt || a.createdAt;
+      const bUpd = b.updatedAt || b.createdAt;
+      return bankSortDir === "desc"
+        ? bUpd.localeCompare(aUpd) || b.createdAt.localeCompare(a.createdAt)
+        : aUpd.localeCompare(bUpd) || a.createdAt.localeCompare(b.createdAt);
+    });
+
     return {
       title: selectedAccount
         ? `${selectedAccount.name} (${selectedAccount.accountType}) Ledger`
@@ -247,7 +265,7 @@ export default function BalancesPage() {
       openingBalance: displayOpening,
       openingDate: displayOpeningDate,
       closingBalance: displayClosing,
-      rows: filtered,
+      rows: sortedRows,
       totalDeposits,
       totalWithdrawals,
     };
@@ -256,8 +274,8 @@ export default function BalancesPage() {
     state.bankAccounts,
     defaultBankAccount,
     selectedBankId,
-    bankSummary.openingBalance,
     bankPeriod,
+    bankSortDir,
     selectedDate,
   ]);
 
@@ -294,10 +312,11 @@ export default function BalancesPage() {
   const handleExportBankCSV = () => {
     exportToCSV(
       `bank-ledger-${selectedDate}.csv`,
-      ["Date", "Voucher", "Account", "Particulars", "Ref No.", "Dr. Deposit (Rs.)", "Cr. Withdrawal (Rs.)", "Running Balance (Rs.)"],
+      ["Date", "Updated", "Voucher", "Account", "Particulars", "Ref No.", "Dr. Deposit (Rs.)", "Cr. Withdrawal (Rs.)", "Running Balance (Rs.)"],
       [
         [
           formatDDMMYYYY(bankStatement.openingDate),
+          "—",
           "B/F",
           selectedBankId === "all" ? "All Accounts" : bankStatement.title,
           "Opening Balance Brought Forward",
@@ -308,6 +327,7 @@ export default function BalancesPage() {
         ],
         ...bankStatement.rows.map((row) => [
           formatDDMMYYYY(row.date),
+          formatDateTime(row.updatedAt || row.createdAt),
           row.voucherNo,
           row.bankAccountName || defaultBankAccount?.name || "Muktinath Bank",
           row.remarks,
@@ -557,13 +577,13 @@ export default function BalancesPage() {
                   style={{ width: "auto" }}
                   value={bankPeriod}
                   onChange={(e) =>
-                    setBankPeriod(e.target.value as "all" | "daily" | "weekly" | "monthly")
+                    setBankPeriod(e.target.value as "daily" | "weekly" | "monthly" | "all")
                   }
                 >
-                  <option value="all">All Time</option>
                   <option value="daily">Daily ({formatDisplayDate(selectedDate)})</option>
                   <option value="weekly">Last 7 Days</option>
                   <option value="monthly">This Month</option>
+                  <option value="all">All Time</option>
                 </select>
 
                 <button type="button" className="btn btn-secondary btn-sm" onClick={handleExportBankCSV}>
@@ -580,7 +600,13 @@ export default function BalancesPage() {
                 <thead>
                   <tr>
                     <th>Date</th>
-                    <th>Vch No.</th>
+                    <th
+                      style={{ cursor: "pointer", userSelect: "none", whiteSpace: "nowrap" }}
+                      title="Sorted by updated date — click to toggle order"
+                      onClick={() => setBankSortDir((d) => (d === "desc" ? "asc" : "desc"))}
+                    >
+                      Updated {bankSortDir === "desc" ? "↓" : "↑"}
+                    </th>
                     <th>Account</th>
                     <th>Particulars / Description</th>
                     <th>Ref / Ticket</th>
@@ -592,7 +618,7 @@ export default function BalancesPage() {
                 <tbody>
                   <tr className="ledger-opening-row">
                     <td>{formatDisplayDate(bankStatement.openingDate)}</td>
-                    <td className="mono">B/F</td>
+                    <td>—</td>
                     <td>{selectedBankId === "all" ? "All Accounts" : "Selected"}</td>
                     <td>Opening Balance Brought Forward</td>
                     <td>—</td>
@@ -600,31 +626,54 @@ export default function BalancesPage() {
                     <td className="ledger-cr">—</td>
                     <td className="ledger-bal">{formatNPR(bankStatement.openingBalance)}</td>
                   </tr>
-                  {bankStatement.rows.map((row) => (
-                    <tr key={row.id}>
-                      <td style={{ whiteSpace: "nowrap" }}>{formatDisplayDate(row.date)}</td>
-                      <td className="mono" style={{ fontSize: 12 }}>{row.voucherNo}</td>
-                      <td style={{ fontWeight: 600, fontSize: 12.5 }}>
-                        {row.bankAccountName || defaultBankAccount?.name || "Muktinath Bank"}
+                  {bankStatement.rows.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="empty-state" style={{ padding: "24px 16px" }}>
+                        No bank entries for {bankPeriod === "daily" ? formatDisplayDate(selectedDate) : "selected period"}
                       </td>
-                      <td>
-                        <div style={{ fontWeight: 500 }}>{row.remarks}</div>
-                        <span style={{ fontSize: 11, color: "var(--text-muted)" }}>
-                          {row.type} · {row.personName}
-                        </span>
-                      </td>
-                      <td className="mono" style={{ fontSize: 12 }}>
-                        {row.referenceNo || "—"}
-                      </td>
-                      <td className="ledger-dr">
-                        {row.deposit > 0 ? formatNPR(row.deposit, false) : "—"}
-                      </td>
-                      <td className="ledger-cr">
-                        {row.withdrawal > 0 ? formatNPR(row.withdrawal, false) : "—"}
-                      </td>
-                      <td className="ledger-bal">{formatNPR(row.runningBalance)}</td>
                     </tr>
-                  ))}
+                  ) : (
+                    bankStatement.rows.map((row) => (
+                      <tr key={row.id}>
+                        <td style={{ whiteSpace: "nowrap" }}>{formatDisplayDate(row.date)}</td>
+                        <td
+                          className="mono"
+                          style={{ whiteSpace: "nowrap", fontSize: 11.5, color: "var(--text-muted)" }}
+                          title={formatDateTime(row.updatedAt || row.createdAt)}
+                        >
+                          {formatUpdatedTime(row.updatedAt || row.createdAt)}
+                        </td>
+                        <td
+                          className="mono"
+                          style={{ fontWeight: 700, fontSize: 12.5, whiteSpace: "nowrap" }}
+                          title={row.bankAccountName || defaultBankAccount?.name || "Muktinath Bank"}
+                        >
+                          {formatBankInitials(
+                            row.bankAccountName || defaultBankAccount?.name || "Muktinath Bank"
+                          )}
+                        </td>
+                        <td>
+                          <div style={{ fontWeight: 500 }}>{row.remarks}</div>
+                          <span style={{ fontSize: 11, color: "var(--text-muted)" }}>
+                            {row.type} ·{" "}
+                            <span title={row.personName}>
+                              {row.isAutoGenerated ? row.personName : formatNameInitials(row.personName)}
+                            </span>
+                          </span>
+                        </td>
+                        <td className="mono" style={{ fontSize: 12 }}>
+                          {row.referenceNo || "—"}
+                        </td>
+                        <td className="ledger-dr">
+                          {row.deposit > 0 ? formatNPR(row.deposit, false) : "—"}
+                        </td>
+                        <td className="ledger-cr">
+                          {row.withdrawal > 0 ? formatNPR(row.withdrawal, false) : "—"}
+                        </td>
+                        <td className="ledger-bal">{formatNPR(row.runningBalance)}</td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
                 <tfoot>
                   <tr className="ledger-closing-row">
@@ -1065,13 +1114,11 @@ export default function BalancesPage() {
                     <label className="field-label" htmlFor="bk-open-date">
                       Opening Date <span className="field-req">*</span>
                     </label>
-                    <input
+                    <DateInput
                       id="bk-open-date"
-                      type="date"
-                      className="input"
                       value={bankOpeningDate}
-                      onChange={(e) => setBankOpeningDate(e.target.value)}
-                      required
+                      onChange={(val) => val && setBankOpeningDate(val)}
+                      ariaLabel="Opening Date"
                     />
                   </div>
                 </div>
@@ -1204,13 +1251,11 @@ export default function BalancesPage() {
                     <label className="field-label" htmlFor="sys-date">
                       Date <span className="field-req">*</span>
                     </label>
-                    <input
+                    <DateInput
                       id="sys-date"
-                      type="date"
-                      className="input"
                       value={sysDate}
-                      onChange={(e) => setSysDate(e.target.value)}
-                      required
+                      onChange={(val) => val && setSysDate(val)}
+                      ariaLabel="System Balance Date"
                     />
                   </div>
                   <div className="field">

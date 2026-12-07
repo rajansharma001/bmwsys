@@ -28,7 +28,8 @@ import BulkTicketEntry from "@/components/BulkTicketEntry";
 import ReceiptModal from "@/components/ReceiptModal";
 import StaffSelect from "@/components/StaffSelect";
 import TablePagination from "@/components/TablePagination";
-import { exportToCSV, formatDDMMYYYY, formatNPR } from "@/lib/format";
+import DateInput from "@/components/DateInput";
+import { exportToCSV, formatBankInitials, formatDDMMYYYY, formatNameInitials, formatNPR } from "@/lib/format";
 import { LocationItem, PaymentMethod, PaymentStatus, StaffMember, Ticket } from "@/types";
 
 function getInitialQueryParam(): string {
@@ -60,6 +61,7 @@ export default function TicketsPage() {
     isSaving,
     selectedDate,
     formatDisplayDate,
+    formatRoute,
     knownStaff,
     defaultBankAccount,
     deleteTicket,
@@ -104,13 +106,22 @@ export default function TicketsPage() {
   const [editLocName, setEditLocName] = useState("");
   const [editLocCode, setEditLocCode] = useState("");
 
-  // Filters & Sorting / Pagination
+  // Filters & Sorting / Pagination (defaults to Today / selectedDate unless arriving via deep search ?q=)
   const [statusFilter, setStatusFilter] = useState<PaymentStatus | "All">("All");
   const [methodFilter, setMethodFilter] = useState<PaymentMethod | "All">("All");
-  const [dateFilter, setDateFilter] = useState("");
+  const [dateFilter, setDateFilter] = useState<string>(() =>
+    getInitialQueryParam() ? "" : selectedDate
+  );
+  const [syncedTopDate, setSyncedTopDate] = useState<string>(selectedDate);
   const [sortBy, setSortBy] = useState<"date" | "rate" | "ticket">("date");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [page, setPage] = useState(1);
+
+  if (syncedTopDate !== selectedDate) {
+    setSyncedTopDate(selectedDate);
+    setDateFilter(selectedDate);
+    setPage(1);
+  }
 
   const toggleSort = (col: "date" | "rate" | "ticket") => {
     if (sortBy === col) {
@@ -137,10 +148,12 @@ export default function TicketsPage() {
             t.payingName,
             t.fromLocation,
             t.toLocation,
+            formatRoute(t.fromLocation, t.toLocation),
             t.whoBooked,
             t.whoReceivedPayment,
             t.contactNumber,
             t.bankAccountName ?? "",
+            formatBankInitials(t.bankAccountName),
           ]
             .join(" ")
             .toLowerCase();
@@ -156,7 +169,7 @@ export default function TicketsPage() {
             a.createdAt.localeCompare(b.createdAt)) * dir
         );
       });
-  }, [state.tickets, query, statusFilter, methodFilter, dateFilter, sortBy, sortDir]);
+  }, [state.tickets, query, statusFilter, methodFilter, dateFilter, sortBy, sortDir, formatRoute]);
 
   const handleExportCSV = () => {
     exportToCSV(
@@ -560,16 +573,45 @@ export default function TicketsPage() {
                 <option value="None">Unpaid</option>
               </select>
 
-              <input
-                type="date"
-                className="input"
+              <DateInput
                 style={{ width: "auto" }}
-                aria-label="Filter by booking date"
+                ariaLabel="Filter by booking date"
                 value={dateFilter}
-                onChange={(e) => setDateFilter(e.target.value)}
+                allowClear
+                onChange={(val) => {
+                  setDateFilter(val);
+                  setPage(1);
+                }}
               />
 
-              {(query || statusFilter !== "All" || methodFilter !== "All" || dateFilter) && (
+              <div className="dash-mini-tabs" role="tablist" aria-label="Ticket date scope">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={dateFilter === selectedDate}
+                  className={`dash-mini-tab ${dateFilter === selectedDate ? "active" : ""}`}
+                  onClick={() => {
+                    setDateFilter(selectedDate);
+                    setPage(1);
+                  }}
+                >
+                  {formatDisplayDate(selectedDate)}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={dateFilter === ""}
+                  className={`dash-mini-tab ${dateFilter === "" ? "active" : ""}`}
+                  onClick={() => {
+                    setDateFilter("");
+                    setPage(1);
+                  }}
+                >
+                  All Dates
+                </button>
+              </div>
+
+              {(query || statusFilter !== "All" || methodFilter !== "All" || (dateFilter && dateFilter !== selectedDate)) && (
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"
@@ -577,7 +619,8 @@ export default function TicketsPage() {
                     setQuery("");
                     setStatusFilter("All");
                     setMethodFilter("All");
-                    setDateFilter("");
+                    setDateFilter(selectedDate);
+                    setPage(1);
                   }}
                 >
                   Reset Filters
@@ -627,6 +670,9 @@ export default function TicketsPage() {
                   {filteredTickets.slice((page - 1) * 25, page * 25).map((t) => {
                     const due =
                       t.paymentStatus === "Refund" ? 0 : Math.max(0, t.rate - t.paidAmount);
+                    const hasDistinctPayer =
+                      Boolean(t.payingName?.trim()) &&
+                      t.payingName.trim().toLowerCase() !== t.customerName.trim().toLowerCase();
                     return (
                       <tr key={t.id}>
                         <td>
@@ -640,18 +686,27 @@ export default function TicketsPage() {
                             {t.contactNumber || "—"}
                           </div>
                         </td>
-                        <td style={{ fontWeight: 500, whiteSpace: "nowrap" }}>
-                          {t.fromLocation} – {t.toLocation}
+                        <td
+                          className="mono"
+                          style={{ fontWeight: 600, whiteSpace: "nowrap" }}
+                          title={`${t.fromLocation} – ${t.toLocation}`}
+                        >
+                          {formatRoute(t.fromLocation, t.toLocation)}
                         </td>
                         <td style={{ whiteSpace: "nowrap" }}>{formatDisplayDate(t.dateOfBooking)}</td>
                         <td>
                           <div style={{ fontSize: 12 }}>
                             <span style={{ color: "var(--text-muted)" }}>Booked:</span>{" "}
-                            <strong>{t.whoBooked}</strong>
+                            <strong className="mono" title={t.whoBooked}>
+                              {formatNameInitials(t.whoBooked)}
+                            </strong>
                           </div>
                           <div style={{ fontSize: 11.5, color: "var(--text-secondary)" }}>
-                            Payer: {t.payingName || t.customerName} · Rcvd:{" "}
-                            <strong>{t.whoReceivedPayment || "—"}</strong>
+                            {hasDistinctPayer && <>Payer: {t.payingName} · </>}
+                            Rcvd:{" "}
+                            <strong className="mono" title={t.whoReceivedPayment || undefined}>
+                              {t.whoReceivedPayment ? formatNameInitials(t.whoReceivedPayment) : "—"}
+                            </strong>
                           </div>
                         </td>
                         <td>
@@ -689,8 +744,12 @@ export default function TicketsPage() {
                             {t.paymentMethod === "None" ? "—" : t.paymentMethod}
                           </span>
                           {t.bankAccountName && (
-                            <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 3 }}>
-                              {t.bankAccountName}
+                            <div
+                              className="mono"
+                              style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 3 }}
+                              title={t.bankAccountName}
+                            >
+                              {formatBankInitials(t.bankAccountName)}
                             </div>
                           )}
                         </td>
@@ -1037,8 +1096,8 @@ export default function TicketsPage() {
                   Process Refund — #{refundingTicket.ticketNumber}
                 </h2>
                 <p className="card-subtitle">
-                  {refundingTicket.customerName} ({refundingTicket.fromLocation} –{" "}
-                  {refundingTicket.toLocation}) · Paid:{" "}
+                  {refundingTicket.customerName} (
+                  {formatRoute(refundingTicket.fromLocation, refundingTicket.toLocation)}) · Paid:{" "}
                   <strong>{formatNPR(refundingTicket.paidAmount)}</strong>
                 </p>
               </div>
@@ -1120,13 +1179,11 @@ export default function TicketsPage() {
                         Refund Date <span className="field-req">*</span>
                       </span>
                     </label>
-                    <input
+                    <DateInput
                       id="ref-date"
-                      type="date"
-                      className="input"
                       value={refundDate}
-                      onChange={(e) => setRefundDate(e.target.value)}
-                      required
+                      onChange={(val) => val && setRefundDate(val)}
+                      ariaLabel="Refund Date"
                     />
                   </div>
                   <StaffSelect

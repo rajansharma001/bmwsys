@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Calendar, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useStore } from "@/context/StoreContext";
 import { formatDDMMYYYY, formatShortDate } from "@/lib/format";
@@ -27,6 +28,14 @@ interface DateInputProps {
   allowClear?: boolean;
   compact?: boolean;
   alignRight?: boolean;
+}
+
+interface PopoverPosition {
+  mode: "anchored" | "sheet";
+  top: number;
+  left: number;
+  width: number;
+  maxHeight: number;
 }
 
 const WEEKDAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
@@ -81,6 +90,8 @@ export default function DateInput({
   const { calendarMode } = useStore();
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<PopoverPosition | null>(null);
 
   const isBS = calendarMode === "BS";
   const todayIso = useMemo(() => getTodayIso(), []);
@@ -100,23 +111,95 @@ export default function DateInput({
       : selectedAd?.month ?? todayAd?.month ?? 12
   );
 
+  const computePosition = useCallback((): PopoverPosition => {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const margin = 8;
+
+    if (vw <= 520) {
+      return {
+        mode: "sheet",
+        top: margin,
+        left: margin,
+        width: Math.min(320, vw - margin * 2),
+        maxHeight: Math.max(220, vh - margin * 2),
+      };
+    }
+
+    const rect = wrapRef.current?.getBoundingClientRect();
+    const popWidth = Math.min(292, vw - margin * 2);
+    const measuredH = popoverRef.current?.offsetHeight || 350;
+
+    if (!rect) {
+      return {
+        mode: "anchored",
+        top: margin,
+        left: margin,
+        width: popWidth,
+        maxHeight: Math.max(200, vh - margin * 2),
+      };
+    }
+
+    const desiredLeft = alignRight ? rect.right - popWidth : rect.left;
+    const left = Math.max(margin, Math.min(desiredLeft, vw - popWidth - margin));
+
+    const spaceBelow = vh - rect.bottom - margin - 6;
+    const spaceAbove = rect.top - margin - 6;
+
+    let top: number;
+    let maxHeight: number;
+    if (spaceBelow >= measuredH || spaceBelow >= spaceAbove) {
+      top = Math.max(margin, Math.min(rect.bottom + 6, vh - margin - 180));
+      maxHeight = Math.max(180, vh - top - margin);
+    } else {
+      maxHeight = Math.max(180, spaceAbove);
+      const usedH = Math.min(measuredH, maxHeight);
+      top = Math.max(margin, rect.top - 6 - usedH);
+    }
+
+    return { mode: "anchored", top, left, width: popWidth, maxHeight };
+  }, [alignRight]);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const raf = requestAnimationFrame(() => {
+      setPos(computePosition());
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [open, viewYear, viewMonth, computePosition]);
+
   useEffect(() => {
     if (!open) return;
     const handleClickOutside = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        wrapRef.current &&
+        !wrapRef.current.contains(target) &&
+        (!popoverRef.current || !popoverRef.current.contains(target))
+      ) {
         setOpen(false);
       }
     };
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === "Escape") setOpen(false);
     };
+    const handleReposition = (e: Event) => {
+      if (e.type === "scroll" && popoverRef.current?.contains(e.target as Node)) {
+        return;
+      }
+      setPos(computePosition());
+    };
     document.addEventListener("mousedown", handleClickOutside);
     window.addEventListener("keydown", handleEsc);
+    window.addEventListener("resize", handleReposition);
+    window.addEventListener("scroll", handleReposition, true);
     return () => {
       document.removeEventListener("mousedown", handleClickOutside);
       window.removeEventListener("keydown", handleEsc);
+      window.removeEventListener("resize", handleReposition);
+      window.removeEventListener("scroll", handleReposition, true);
     };
-  }, [open]);
+  }, [open, computePosition]);
 
   const openPicker = () => {
     if (disabled) return;
@@ -134,6 +217,7 @@ export default function DateInput({
           setViewMonth(ref.month);
         }
       }
+      setPos(computePosition());
     }
     setOpen((v) => !v);
   };
@@ -244,129 +328,283 @@ export default function DateInput({
         )}
       </button>
 
-      {open && (
-        <div
-          className={`bs-cal-popover ${alignRight ? "align-right" : ""}`}
-          role="dialog"
-          aria-label={isBS ? "Nepali Bikram Sambat Calendar" : "English Calendar"}
-        >
-          <div className="bs-cal-header">
-            <button
-              type="button"
-              className="bs-cal-nav-btn"
-              onClick={prevMonth}
-              aria-label="Previous month"
-            >
-              <ChevronLeft size={15} />
-            </button>
-
-            <div className="bs-cal-selects">
-              <select
-                className="bs-cal-select"
-                aria-label="Month"
-                value={viewMonth}
-                onChange={(e) => setViewMonth(Number(e.target.value))}
-              >
-                {monthNames.map((name, idx) => (
-                  <option key={name} value={idx + 1}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-              <select
-                className="bs-cal-select mono"
-                aria-label="Year"
-                value={viewYear}
-                onChange={(e) => setViewYear(Number(e.target.value))}
-              >
-                {years.map((yr) => (
-                  <option key={yr} value={yr}>
-                    {yr}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <button
-              type="button"
-              className="bs-cal-nav-btn"
-              onClick={nextMonth}
-              aria-label="Next month"
-            >
-              <ChevronRight size={15} />
-            </button>
-          </div>
-
-          <div className="bs-cal-weekdays">
-            {WEEKDAYS.map((w, idx) => (
-              <div
-                key={w}
-                className="bs-cal-weekday"
-                style={{ color: idx === 6 ? "var(--red-text)" : undefined }}
-              >
-                {w}
-              </div>
-            ))}
-          </div>
-
-          <div className="bs-cal-grid">
-            {cells.map((day, idx) => {
-              if (day === null) return <div key={`empty-${idx}`} />;
-              const sel = isBS ? selectedBs : selectedAd;
-              const tod = isBS ? todayBs : todayAd;
-              const isSelected =
-                sel?.year === viewYear && sel?.month === viewMonth && sel?.day === day;
-              const isToday =
-                tod?.year === viewYear && tod?.month === viewMonth && tod?.day === day;
-              const isSaturday = idx % 7 === 6;
-
-              return (
-                <button
-                  key={day}
-                  type="button"
-                  className={`bs-cal-day ${isSelected ? "selected" : ""} ${isToday ? "today" : ""}`}
-                  style={{ color: !isSelected && isSaturday ? "var(--red-text)" : undefined }}
-                  onClick={() => handleSelectDay(day)}
-                >
-                  {day}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="bs-cal-footer">
-            <button
-              type="button"
-              className="btn btn-ghost btn-xs"
-              style={{ color: "var(--brand-primary)" }}
-              onClick={() => {
-                onChange(todayIso);
-                setOpen(false);
+      {open &&
+        pos &&
+        typeof document !== "undefined" &&
+        createPortal(
+          pos.mode === "sheet" ? (
+            <div
+              className="bs-cal-backdrop"
+              onMouseDown={(e) => {
+                if (e.target === e.currentTarget) setOpen(false);
               }}
             >
-              Today (
-              {isBS
-                ? todayBs
-                  ? `${todayBs.monthName.slice(0, 3)} ${todayBs.day}`
-                  : "BS"
-                : formatShortDate(todayIso).replace(/,\s*\d{4}$/, "")}
-              )
-            </button>
-            {allowClear && (
-              <button
-                type="button"
-                className="btn btn-ghost btn-xs"
-                onClick={() => {
-                  onChange("");
-                  setOpen(false);
-                }}
+              <div
+                ref={popoverRef}
+                className="bs-cal-popover sheet"
+                role="dialog"
+                aria-modal="true"
+                aria-label={isBS ? "Nepali Bikram Sambat Calendar" : "English Calendar"}
+                style={{ width: pos.width, maxHeight: pos.maxHeight }}
               >
-                Clear
-              </button>
-            )}
-          </div>
-        </div>
-      )}
+                <div className="bs-cal-header">
+                  <button
+                    type="button"
+                    className="bs-cal-nav-btn"
+                    onClick={prevMonth}
+                    aria-label="Previous month"
+                  >
+                    <ChevronLeft size={15} />
+                  </button>
+
+                  <div className="bs-cal-selects">
+                    <select
+                      className="bs-cal-select"
+                      aria-label="Month"
+                      value={viewMonth}
+                      onChange={(e) => setViewMonth(Number(e.target.value))}
+                    >
+                      {monthNames.map((name, idx) => (
+                        <option key={name} value={idx + 1}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      className="bs-cal-select mono"
+                      aria-label="Year"
+                      value={viewYear}
+                      onChange={(e) => setViewYear(Number(e.target.value))}
+                    >
+                      {years.map((yr) => (
+                        <option key={yr} value={yr}>
+                          {yr}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="bs-cal-nav-btn"
+                    onClick={nextMonth}
+                    aria-label="Next month"
+                  >
+                    <ChevronRight size={15} />
+                  </button>
+
+                  <button
+                    type="button"
+                    className="bs-cal-nav-btn"
+                    onClick={() => setOpen(false)}
+                    aria-label="Close calendar"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+
+                <div className="bs-cal-weekdays">
+                  {WEEKDAYS.map((w, idx) => (
+                    <div
+                      key={w}
+                      className="bs-cal-weekday"
+                      style={{ color: idx === 6 ? "var(--red-text)" : undefined }}
+                    >
+                      {w}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="bs-cal-grid">
+                  {cells.map((day, idx) => {
+                    if (day === null) return <div key={`empty-${idx}`} />;
+                    const sel = isBS ? selectedBs : selectedAd;
+                    const tod = isBS ? todayBs : todayAd;
+                    const isSelected =
+                      sel?.year === viewYear && sel?.month === viewMonth && sel?.day === day;
+                    const isToday =
+                      tod?.year === viewYear && tod?.month === viewMonth && tod?.day === day;
+                    const isSaturday = idx % 7 === 6;
+
+                    return (
+                      <button
+                        key={day}
+                        type="button"
+                        className={`bs-cal-day ${isSelected ? "selected" : ""} ${isToday ? "today" : ""}`}
+                        style={{ color: !isSelected && isSaturday ? "var(--red-text)" : undefined }}
+                        onClick={() => handleSelectDay(day)}
+                      >
+                        {day}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="bs-cal-footer">
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-xs"
+                    style={{ color: "var(--brand-primary)" }}
+                    onClick={() => {
+                      onChange(todayIso);
+                      setOpen(false);
+                    }}
+                  >
+                    Today (
+                    {isBS
+                      ? todayBs
+                        ? `${todayBs.monthName.slice(0, 3)} ${todayBs.day}`
+                        : "BS"
+                      : formatShortDate(todayIso).replace(/,\s*\d{4}$/, "")}
+                    )
+                  </button>
+                  {allowClear && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-xs"
+                      onClick={() => {
+                        onChange("");
+                        setOpen(false);
+                      }}
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div
+              ref={popoverRef}
+              className="bs-cal-popover"
+              role="dialog"
+              aria-label={isBS ? "Nepali Bikram Sambat Calendar" : "English Calendar"}
+              style={{
+                top: pos.top,
+                left: pos.left,
+                width: pos.width,
+                maxHeight: pos.maxHeight,
+              }}
+            >
+              <div className="bs-cal-header">
+                <button
+                  type="button"
+                  className="bs-cal-nav-btn"
+                  onClick={prevMonth}
+                  aria-label="Previous month"
+                >
+                  <ChevronLeft size={15} />
+                </button>
+
+                <div className="bs-cal-selects">
+                  <select
+                    className="bs-cal-select"
+                    aria-label="Month"
+                    value={viewMonth}
+                    onChange={(e) => setViewMonth(Number(e.target.value))}
+                  >
+                    {monthNames.map((name, idx) => (
+                      <option key={name} value={idx + 1}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    className="bs-cal-select mono"
+                    aria-label="Year"
+                    value={viewYear}
+                    onChange={(e) => setViewYear(Number(e.target.value))}
+                  >
+                    {years.map((yr) => (
+                      <option key={yr} value={yr}>
+                        {yr}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <button
+                  type="button"
+                  className="bs-cal-nav-btn"
+                  onClick={nextMonth}
+                  aria-label="Next month"
+                >
+                  <ChevronRight size={15} />
+                </button>
+              </div>
+
+              <div className="bs-cal-weekdays">
+                {WEEKDAYS.map((w, idx) => (
+                  <div
+                    key={w}
+                    className="bs-cal-weekday"
+                    style={{ color: idx === 6 ? "var(--red-text)" : undefined }}
+                  >
+                    {w}
+                  </div>
+                ))}
+              </div>
+
+              <div className="bs-cal-grid">
+                {cells.map((day, idx) => {
+                  if (day === null) return <div key={`empty-${idx}`} />;
+                  const sel = isBS ? selectedBs : selectedAd;
+                  const tod = isBS ? todayBs : todayAd;
+                  const isSelected =
+                    sel?.year === viewYear && sel?.month === viewMonth && sel?.day === day;
+                  const isToday =
+                    tod?.year === viewYear && tod?.month === viewMonth && tod?.day === day;
+                  const isSaturday = idx % 7 === 6;
+
+                  return (
+                    <button
+                      key={day}
+                      type="button"
+                      className={`bs-cal-day ${isSelected ? "selected" : ""} ${isToday ? "today" : ""}`}
+                      style={{ color: !isSelected && isSaturday ? "var(--red-text)" : undefined }}
+                      onClick={() => handleSelectDay(day)}
+                    >
+                      {day}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="bs-cal-footer">
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-xs"
+                  style={{ color: "var(--brand-primary)" }}
+                  onClick={() => {
+                    onChange(todayIso);
+                    setOpen(false);
+                  }}
+                >
+                  Today (
+                  {isBS
+                    ? todayBs
+                      ? `${todayBs.monthName.slice(0, 3)} ${todayBs.day}`
+                      : "BS"
+                    : formatShortDate(todayIso).replace(/,\s*\d{4}$/, "")}
+                  )
+                </button>
+                {allowClear && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-xs"
+                    onClick={() => {
+                      onChange("");
+                      setOpen(false);
+                    }}
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+            </div>
+          ),
+          document.body
+        )}
     </div>
   );
 }

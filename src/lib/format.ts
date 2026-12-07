@@ -47,6 +47,44 @@ export function formatDateTime(isoTimestamp: string): string {
   });
 }
 
+export function formatUpdatedTime(isoTimestamp?: string): string {
+  if (!isoTimestamp) return "—";
+  const dt = new Date(isoTimestamp);
+  if (Number.isNaN(dt.getTime())) return isoTimestamp;
+  return dt.toLocaleString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  });
+}
+
+/**
+ * Converts multi-word bank names into uppercase initials for compact table cells
+ * (e.g., "Muktinath Bikas Bank Ltd." -> "MBBL", "eSewa" -> "eSewa").
+ */
+export function formatBankInitials(name?: string): string {
+  const clean = (name || "").trim();
+  if (!clean) return "";
+  const words = clean.split(/[\s\-_/]+/).filter(Boolean);
+  if (words.length <= 1) return clean;
+  return words
+    .map((w) => {
+      const letters = w.replace(/[^A-Za-z0-9]/g, "");
+      return letters ? letters[0].toUpperCase() : "";
+    })
+    .join("");
+}
+
+/**
+ * Converts full staff names into uppercase initials for compact table cells
+ * (e.g., "Rajan Sharma" -> "RS"). Single-word names are kept as-is.
+ */
+export function formatNameInitials(name?: string): string {
+  return formatBankInitials(name);
+}
+
 /**
  * Generates a unique 10-digit numeric text ticket number (fits 6-15 digit rule).
  * Example: 2026120210
