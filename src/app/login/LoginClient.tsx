@@ -13,7 +13,6 @@ import {
   Info,
   Lock,
   Mail,
-  ShieldCheck,
 } from "lucide-react";
 import { useStore } from "@/context/StoreContext";
 
@@ -135,7 +134,7 @@ export default function LoginClient({
         return;
       }
 
-      const successMsg = `Welcome back, ${data.user?.name || "Admin"}! Loading live MongoDB ledger...`;
+      const successMsg = `Welcome back, ${data.user?.name || "Admin"}.`;
       setAlert({ type: "success", title: "Sign In Successful", message: successMsg });
       pushToast({ type: "success", title: "Signed In", description: successMsg });
 
@@ -152,50 +151,36 @@ export default function LoginClient({
   return (
     <div className="login-shell">
       <div className="login-card">
-        <div className="login-brand-panel">
-          <div>
-            <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-              <div className="login-brand-logo">
-                <Image
-                  src="/images/bmw-logo.jpg"
-                  alt="Best Mid West Tours & Travel Pvt. Ltd. logo"
-                  width={84}
-                  height={62}
-                  priority
-                  style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }}
-                />
-              </div>
-              <div>
-                <div style={{ fontSize: 16.5, fontWeight: 800, color: "#ffffff" }}>
-                  Best Mid-West
-                </div>
-                <div style={{ fontSize: 12, color: "#93b4e0" }}>
-                  Tours &amp; Travels Pvt. Ltd
-                </div>
-              </div>
-            </div>
-
-            <h1 style={{ fontSize: 25, fontWeight: 800, color: "#ffffff", marginTop: 32, lineHeight: 1.25 }}>
-              Ticket &amp; Ledger Desk
-            </h1>
-            <p style={{ fontSize: 13.5, color: "#9eb8dc", marginTop: 8, lineHeight: 1.5 }}>
-              Ticket sales, bank &amp; wallet accounts, and daily cash reconciliation.
-            </p>
-          </div>
-
-          <div className="login-security-note">
-            <ShieldCheck size={16} color="#60a5fa" style={{ flexShrink: 0, marginTop: 1 }} />
-            <div style={{ fontSize: 12, color: "#c9dcf5", fontWeight: 600 }}>
-              Encrypted JWT Session · MongoDB
-            </div>
-          </div>
-        </div>
-
         <div className="login-form-panel">
-          <div style={{ marginBottom: 22 }}>
-            <h2 style={{ margin: 0, fontSize: 22, fontWeight: 800, color: "var(--brand-navy)" }}>
-              Sign In
-            </h2>
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", marginBottom: 24 }}>
+            <div
+              style={{
+                width: 68,
+                height: 50,
+                borderRadius: 12,
+                overflow: "hidden",
+                background: "#ffffff",
+                border: "1px solid var(--border-light)",
+                padding: 4,
+                marginBottom: 12,
+                boxShadow: "var(--shadow-xs)",
+              }}
+            >
+              <Image
+                src="/images/bmw-logo.jpg"
+                alt="Best Mid-West Tours & Travels"
+                width={84}
+                height={62}
+                priority
+                style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }}
+              />
+            </div>
+            <h1 style={{ margin: 0, fontSize: 20, fontWeight: 800, color: "var(--brand-navy)", letterSpacing: "-0.02em" }}>
+              Best Mid-West
+            </h1>
+            <p style={{ margin: "3px 0 0", fontSize: 12.5, color: "var(--text-muted)" }}>
+              Sign in to continue
+            </p>
           </div>
 
           {alert && (
@@ -328,7 +313,7 @@ export default function LoginClient({
               disabled={loading}
               style={{ width: "100%", padding: "11px 16px", marginTop: 6 }}
             >
-              {loading ? "Verifying Credentials..." : "Sign In"}
+              {loading ? "Signing in..." : "Sign In"}
               {!loading && <ArrowRight size={15} />}
             </button>
           </form>

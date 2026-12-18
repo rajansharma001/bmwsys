@@ -2357,29 +2357,137 @@ textarea {
     font-size: 12.5px;
   }
 
-  /* Mobile-friendly bottom-sheet style modals */
+  /* Compact centered mobile popup forms (matches Vehicle VMS modal design) */
   .modal-overlay {
-    padding: 10px;
-    align-items: flex-end;
+    padding: 8px;
+    align-items: center;
+    justify-content: center;
   }
   .modal-card,
   .modal-card.wide {
-    max-width: 100%;
+    width: 100%;
+    max-width: 100% !important;
     max-height: 92dvh;
-    border-radius: 16px;
+    border-radius: 13px;
+    border: 1px solid var(--border-light);
+    background: var(--bg-surface);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
   }
   .modal-header {
-    padding: 14px 16px;
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background: var(--bg-surface);
+    padding: 10px 14px;
+    gap: 10px;
+  }
+  .modal-header .card-title-group {
+    gap: 8px;
+    min-width: 0;
+  }
+  .modal-header .card-icon-badge {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+  }
+  .modal-header .card-icon-badge svg {
+    width: 15px;
+    height: 15px;
+  }
+  .modal-header .card-title {
+    font-size: 14px;
+    line-height: 1.25;
+  }
+  .modal-header .card-subtitle {
+    font-size: 11px;
   }
   .modal-body {
-    padding: 14px 16px;
+    padding: 12px 14px;
+  }
+  .modal-body .stack-16 {
+    gap: 11px;
+  }
+  .modal-body .stack-14 {
+    gap: 10px;
+  }
+  .modal-body .form-grid-2,
+  .modal-body .form-grid-3,
+  .modal-body .form-grid-4 {
+    gap: 10px;
+  }
+  .modal-body .form-section {
+    padding: 10px 12px;
+    border-radius: 10px;
+  }
+  .modal-body .form-section-title {
+    font-size: 11px;
+    margin-bottom: 8px;
+  }
+  .modal-body .field {
+    gap: 3px;
+  }
+  .modal-body .field-label {
+    font-size: 11.5px;
+  }
+  .modal-body .field-helper {
+    font-size: 10.5px;
+  }
+  .modal-body .input,
+  .modal-body .select,
+  .modal-body .textarea,
+  .modal-body .bs-date-trigger {
+    min-height: 36px;
+    font-size: 13px;
+    padding: 6px 10px;
+    border-radius: 8px;
+  }
+  .modal-body .input-prefix {
+    left: 9px;
+    font-size: 12px;
+  }
+  .modal-body .input-prefix-wrap .input {
+    padding-left: 32px;
+  }
+  .modal-body .search-input-wrap .input {
+    padding-left: 30px;
+  }
+  .modal-body .segmented-btn {
+    min-height: 32px;
+    padding: 5px 8px;
+    font-size: 12px;
+  }
+  .modal-body .optional-toggle-btn {
+    padding: 7px 10px;
+    font-size: 12px;
+  }
+  .modal-body > .card,
+  .modal-body > form > .card {
+    border: none;
+    box-shadow: none;
+    border-radius: 0;
+    background: transparent;
+  }
+  .modal-body > .card > .card-body,
+  .modal-body > form > .card > .card-body {
+    padding: 0;
   }
   .modal-footer {
-    padding: 12px 16px;
-    flex-wrap: wrap;
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    background: var(--bg-subtle);
+    border-top: 1px solid var(--border-light);
+    padding: 10px 14px;
+    gap: 8px;
+    flex-wrap: nowrap;
   }
   .modal-footer .btn {
-    flex: 1 1 auto;
+    flex: 1 1 0;
+    padding: 8px 12px;
+    font-size: 12.5px;
+    min-height: 36px;
   }
 
   .receipt-sheet {
@@ -2689,37 +2797,17 @@ textarea {
 
 .login-card {
   width: 100%;
-  max-width: 880px;
-  background: #ffffff;
-  border-radius: 20px;
+  max-width: 410px;
+  background: var(--bg-surface);
+  border-radius: 18px;
   overflow: hidden;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  display: block;
   box-shadow: var(--shadow-lg);
   border: 1px solid var(--border-light);
 }
 
-.login-brand-panel {
-  background: linear-gradient(165deg, #0c1b36 0%, #15305c 100%);
-  padding: 36px 34px;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 28px;
-}
-
-.login-security-note {
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 12px;
-  padding: 13px 14px;
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-}
-
 .login-form-panel {
-  padding: 38px 36px;
+  padding: 32px 28px;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -2727,23 +2815,14 @@ textarea {
 
 @media (max-width: 780px) {
   .login-shell {
-    padding: 14px;
-    align-items: flex-start;
+    padding: 16px;
+    align-items: center;
   }
   .login-card {
-    grid-template-columns: 1fr;
     border-radius: 16px;
   }
-  .login-brand-panel {
-    padding: 22px 20px;
-    gap: 18px;
-  }
-  .login-brand-panel h1 {
-    font-size: 21px !important;
-    margin-top: 18px !important;
-  }
   .login-form-panel {
-    padding: 24px 20px;
+    padding: 26px 20px;
   }
 }
 

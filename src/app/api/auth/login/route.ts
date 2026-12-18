@@ -151,7 +151,7 @@ export async function POST(request: NextRequest) {
     return response;
   } catch (err) {
     console.error("Login error:", err);
-    const msg = "Authentication service error. Please verify MongoDB is running.";
+    const msg = "Unable to sign in right now. Please try again.";
     return isJson
       ? NextResponse.json({ error: msg }, { status: 500 })
       : redirectWithError(msg, rawEmail, "/");
