@@ -601,10 +601,9 @@ export default function ReportsPage() {
           <section className="card">
             <div className="card-header">
               <div>
-                <h2 className="card-title">Monthly Revenue &amp; Cash Flow Report</h2>
+                <h2 className="card-title">Monthly Report</h2>
                 <p className="card-subtitle">
-                  Total Sales: <strong>{formatNPR(monthlyData.totals.sales)}</strong> across{" "}
-                  <strong>{monthlyData.totals.tickets}</strong> tickets
+                  {formatNPR(monthlyData.totals.sales)} · {monthlyData.totals.tickets} tickets
                 </p>
               </div>
               <div className="page-actions no-print">

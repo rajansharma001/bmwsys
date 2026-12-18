@@ -514,13 +514,7 @@ export default function TicketsPage() {
               <div className="card-icon-badge navy">
                 <List size={17} />
               </div>
-              <h2 className="card-title">Ticket List</h2>
-            </div>
-
-            <div className="page-actions">
-              <button type="button" className="btn btn-secondary btn-sm" onClick={handleExportCSV}>
-                <Download size={14} /> CSV
-              </button>
+              <h2 className="card-title">Tickets ({filteredTickets.length})</h2>
             </div>
           </div>
 
@@ -532,7 +526,7 @@ export default function TicketsPage() {
                 <input
                   type="text"
                   className="input"
-                  placeholder="Search ticket no., passenger, route, staff, phone..."
+                  placeholder="Search tickets..."
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                 />
@@ -627,16 +621,13 @@ export default function TicketsPage() {
             {filteredTickets.length === 0 ? (
               <div className="empty-state">
                 <TicketIcon size={32} opacity={0.4} />
-                <div className="empty-state-title">No tickets found</div>
-                <p style={{ margin: "4px 0 14px", fontSize: 13 }}>
-                  Click &ldquo;New Ticket&rdquo; to enter your first booking.
-                </p>
+                <div className="empty-state-title" style={{ marginBottom: 12 }}>No tickets found</div>
                 <button
                   type="button"
                   className="btn btn-primary btn-sm"
                   onClick={() => setActiveTab("entry")}
                 >
-                  <PlusCircle size={14} /> Open Ticket Entry
+                  <PlusCircle size={14} /> New Ticket
                 </button>
               </div>
             ) : (

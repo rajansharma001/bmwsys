@@ -35,35 +35,35 @@ import DateInput from "@/components/DateInput";
 import LoginClient from "@/app/login/LoginClient";
 
 const NAV_ITEMS = [
-  { href: "/", label: "Dashboard", icon: LayoutDashboard, section: "Overview" },
-  { href: "/tickets", label: "Tickets & Routes", icon: Ticket, section: "Daily Desk" },
+  { href: "/", label: "Dashboard", icon: LayoutDashboard, section: "Main" },
+  { href: "/tickets", label: "Tickets", icon: Ticket, section: "Main" },
   {
     href: "/payments",
-    label: "Payments & Refunds",
+    label: "Payments",
     icon: CreditCard,
-    section: "Daily Desk",
+    section: "Main",
     showPendingBadge: true,
   },
   {
     href: "/transactions",
-    label: "Combined Ledger",
+    label: "Ledger",
     icon: ArrowLeftRight,
-    section: "Accounting",
+    section: "Accounts",
   },
   {
     href: "/balances",
-    label: "Banks & System",
+    label: "Banks",
     icon: Landmark,
-    section: "Accounting",
+    section: "Accounts",
   },
   {
     href: "/daily-cash",
-    label: "Daily Cash Closing",
+    label: "Daily Cash",
     icon: Vault,
-    section: "Accounting",
+    section: "Accounts",
   },
-  { href: "/reports", label: "Reports & Backup", icon: BarChart3, section: "Insights" },
-  { href: "/guide", label: "How to Use", icon: BookOpen, section: "Insights" },
+  { href: "/reports", label: "Reports", icon: BarChart3, section: "More" },
+  { href: "/guide", label: "Guide", icon: BookOpen, section: "More" },
 ];
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
@@ -358,7 +358,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </div>
           <div className="sidebar-brand-text" style={{ flex: 1 }}>
             <div className="sidebar-brand-title">Best Mid-West</div>
-            <div className="sidebar-brand-sub">Tours &amp; Travels Pvt. Ltd</div>
+            <div className="sidebar-brand-sub">Ticket</div>
           </div>
           <button
             type="button"
@@ -371,7 +371,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </div>
 
         <nav className="sidebar-nav">
-          {["Overview", "Daily Desk", "Accounting", "Insights"].map((section) => {
+          {["Main", "Accounts", "More"].map((section) => {
             const items = NAV_ITEMS.filter((i) => i.section === section);
             return (
               <React.Fragment key={section}>
@@ -698,7 +698,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                   ref={searchInputRef}
                   type="text"
                   className="input"
-                  placeholder="Jump to 6–15 digit ticket no., voucher, passenger, or bank entry..."
+                  placeholder="Search tickets, vouchers..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />
@@ -819,10 +819,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         >
           <div className="modal-card" style={{ maxWidth: 440 }}>
             <div className="modal-header">
-              <div>
-                <h2 className="card-title">Change Admin Password</h2>
-                <p className="card-subtitle">Stored securely with bcrypt (cost 12)</p>
-              </div>
+              <h2 className="card-title">Change Password</h2>
               <button
                 type="button"
                 className="icon-btn"

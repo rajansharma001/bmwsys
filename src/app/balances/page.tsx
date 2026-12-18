@@ -551,12 +551,7 @@ export default function BalancesPage() {
           {/* Authentic Double-Column Bank / eSewa Ledger Statement */}
           <section className="card">
             <div className="card-header">
-              <div>
-                <h2 className="card-title">{bankStatement.title}</h2>
-                <p className="card-subtitle">
-                  Closing Balance = Opening Balance + Deposits (Dr.) − Withdrawals (Cr.)
-                </p>
-              </div>
+              <h2 className="card-title">{bankStatement.title}</h2>
               <div className="page-actions no-print">
                 <select
                   className="select"
@@ -935,10 +930,7 @@ export default function BalancesPage() {
 
           <section className="card">
             <div className="card-header">
-              <div>
-                <h2 className="card-title">Complete Liquidity Summary</h2>
-                <p className="card-subtitle">Cash + Muktinath Bank &amp; Wallets vs Manual System Balance</p>
-              </div>
+              <h2 className="card-title">Liquidity Summary</h2>
             </div>
             <div className="card-body">
               <div className="formula-box">
@@ -955,7 +947,7 @@ export default function BalancesPage() {
                   </div>
                 ))}
                 <div className="formula-row formula-total">
-                  <span>Total Calculated Liquid Funds (Cash + Bank/Wallets)</span>
+                  <span>Total Liquid Funds</span>
                   <span className="num" style={{ color: "var(--brand-primary)" }}>
                     {formatNPR(combinedCalculated)}
                   </span>
@@ -974,14 +966,9 @@ export default function BalancesPage() {
         >
           <div className="modal-card">
             <div className="modal-header">
-              <div>
-                <h2 className="card-title">
-                  {editingBank ? `Edit ${editingBank.name}` : "Add Bank or eSewa / Digital Wallet"}
-                </h2>
-                <p className="card-subtitle">
-                  Each account gets its own Dr./Cr. ledger and appears across Ticket Entry &amp; Payments
-                </p>
-              </div>
+              <h2 className="card-title">
+                {editingBank ? `Edit ${editingBank.name}` : "Add Account"}
+              </h2>
               <button
                 type="button"
                 className="icon-btn"
@@ -1158,14 +1145,9 @@ export default function BalancesPage() {
         >
           <div className="modal-card">
             <div className="modal-header">
-              <div>
-                <h2 className="card-title">
-                  Edit Manual System Balance — {formatDisplayDate(editingEntry.date)}
-                </h2>
-                <p className="card-subtitle">
-                  Current value: {formatNPR(editingEntry.amount)} · Logged permanently in Edit History
-                </p>
-              </div>
+              <h2 className="card-title">
+                Edit Balance — {formatDisplayDate(editingEntry.date)}
+              </h2>
               <button type="button" className="icon-btn" onClick={() => setEditingEntry(null)}>
                 <X size={17} />
               </button>
