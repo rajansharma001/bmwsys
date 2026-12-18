@@ -37,14 +37,18 @@ function getInitialQueryParam(): string {
   return new URLSearchParams(window.location.search).get("q") ?? "";
 }
 
-type TicketsTab = "entry" | "bulk" | "list" | "locations" | "staff";
+type TicketsTab = "bulk" | "list" | "locations" | "staff";
+
+function getInitialEntryParam(): boolean {
+  if (typeof window === "undefined") return false;
+  return new URLSearchParams(window.location.search).get("tab") === "entry";
+}
 
 function getInitialTabParam(): TicketsTab {
   if (typeof window === "undefined") return "list";
   const params = new URLSearchParams(window.location.search);
   const tabParam = params.get("tab");
   if (
-    tabParam === "entry" ||
     tabParam === "bulk" ||
     tabParam === "locations" ||
     tabParam === "staff" ||
@@ -77,6 +81,7 @@ export default function TicketsPage() {
 
   const [query, setQuery] = useState<string>(getInitialQueryParam);
   const [activeTab, setActiveTab] = useState<TicketsTab>(getInitialTabParam);
+  const [entryModalOpen, setEntryModalOpen] = useState<boolean>(getInitialEntryParam);
   const [editingTicket, setEditingTicket] = useState<Ticket | null>(null);
   const [receiptTicket, setReceiptTicket] = useState<Ticket | null>(null);
 
@@ -91,6 +96,7 @@ export default function TicketsPage() {
   const [refundRemarks, setRefundRemarks] = useState<string>("");
 
   // Staff Directory form state
+  const [addStaffModalOpen, setAddStaffModalOpen] = useState(false);
   const [staffName, setStaffName] = useState("");
   const [staffDesignation, setStaffDesignation] = useState("Booking Staff");
   const [staffPhone, setStaffPhone] = useState("");
@@ -100,6 +106,7 @@ export default function TicketsPage() {
   const [editStaffPhone, setEditStaffPhone] = useState("");
 
   // Locations / Destinations form state
+  const [addLocationModalOpen, setAddLocationModalOpen] = useState(false);
   const [locationName, setLocationName] = useState("");
   const [locationCode, setLocationCode] = useState("");
   const [editingLocation, setEditingLocation] = useState<LocationItem | null>(null);
@@ -291,7 +298,9 @@ export default function TicketsPage() {
     });
     if (ok) {
       setStaffName("");
+      setStaffDesignation("Booking Staff");
       setStaffPhone("");
+      setAddStaffModalOpen(false);
     }
   };
 
@@ -305,6 +314,7 @@ export default function TicketsPage() {
     if (ok) {
       setLocationName("");
       setLocationCode("");
+      setAddLocationModalOpen(false);
     }
   };
 
@@ -342,7 +352,7 @@ export default function TicketsPage() {
             className="btn btn-primary btn-sm"
             onClick={() => {
               setEditingTicket(null);
-              setActiveTab("entry");
+              setEntryModalOpen(true);
             }}
           >
             <PlusCircle size={14} /> New Ticket
@@ -407,16 +417,6 @@ export default function TicketsPage() {
           <button
             type="button"
             role="tab"
-            aria-selected={activeTab === "entry"}
-            className={`tab-btn ${activeTab === "entry" ? "active" : ""}`}
-            onClick={() => setActiveTab("entry")}
-          >
-            <PlusCircle size={15} />
-            {editingTicket ? `Edit #${editingTicket.ticketNumber}` : "New Ticket"}
-          </button>
-          <button
-            type="button"
-            role="tab"
             aria-selected={activeTab === "bulk"}
             className={`tab-btn ${activeTab === "bulk" ? "active" : ""}`}
             onClick={() => {
@@ -451,51 +451,6 @@ export default function TicketsPage() {
           </button>
         </div>
       </div>
-
-      {/* TAB 1: TICKET ENTRY FORM */}
-      {activeTab === "entry" && (
-        <section className="card">
-          <div className="card-header">
-            <div className="card-title-group">
-              <div className="card-icon-badge">
-                <TicketIcon size={17} />
-              </div>
-              <h2 className="card-title">
-                {editingTicket ? `Edit #${editingTicket.ticketNumber}` : "New Ticket"}
-              </h2>
-            </div>
-            <div style={{ display: "flex", gap: 8 }}>
-              {editingTicket && (
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => setEditingTicket(null)}
-                >
-                  New Ticket
-                </button>
-              )}
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                style={{ color: "var(--brand-primary)" }}
-                onClick={() => setActiveTab("list")}
-              >
-                Ticket List ({state.tickets.length})
-              </button>
-            </div>
-          </div>
-          <div className="card-body">
-            <TicketForm
-              editingTicket={editingTicket}
-              onSuccess={(_ticket, keepOpen) => {
-                setEditingTicket(null);
-                if (!keepOpen) setActiveTab("list");
-              }}
-              onCancelEdit={() => setEditingTicket(null)}
-            />
-          </div>
-        </section>
-      )}
 
       {/* TAB 1B: BULK EXCEL COPY-PASTE ENTRY */}
       {activeTab === "bulk" && (
@@ -625,7 +580,10 @@ export default function TicketsPage() {
                 <button
                   type="button"
                   className="btn btn-primary btn-sm"
-                  onClick={() => setActiveTab("entry")}
+                  onClick={() => {
+                    setEditingTicket(null);
+                    setEntryModalOpen(true);
+                  }}
                 >
                   <PlusCircle size={14} /> New Ticket
                 </button>
@@ -809,71 +767,24 @@ export default function TicketsPage() {
 
       {/* TAB 3: DESTINATIONS / LOCATIONS DIRECTORY */}
       {activeTab === "locations" && (
-        <div className="two-col-grid">
-          <section className="card">
-            <div className="card-header">
-              <div className="card-title-group">
-                <div className="card-icon-badge">
-                  <MapPinPlus size={17} />
-                </div>
-                <h2 className="card-title">Add Route Location</h2>
-              </div>
-            </div>
-            <div className="card-body">
-              <form onSubmit={handleAddLocationSubmit} className="stack-14">
-                <div className="form-grid-2">
-                  <div className="field">
-                    <label className="field-label" htmlFor="loc-name">
-                      <span>
-                        City / Location <span className="field-req">*</span>
-                      </span>
-                    </label>
-                    <input
-                      id="loc-name"
-                      type="text"
-                      className="input"
-                      placeholder="City name"
-                      value={locationName}
-                      onChange={(e) => setLocationName(e.target.value)}
-                      required
-                    />
-                  </div>
-                  <div className="field">
-                    <label className="field-label" htmlFor="loc-code">
-                      <span>Code</span>
-                    </label>
-                    <input
-                      id="loc-code"
-                      type="text"
-                      maxLength={10}
-                      className="input mono"
-                      placeholder="Optional"
-                      value={locationCode}
-                      onChange={(e) => setLocationCode(e.target.value.toUpperCase())}
-                    />
-                  </div>
-                </div>
-                <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                  <button
-                    type="submit"
-                    id="add-location-submit-btn"
-                    className="btn btn-primary btn-sm"
-                    disabled={isSaving}
-                  >
-                    <MapPinPlus size={14} /> Add Location
-                  </button>
-                </div>
-              </form>
-            </div>
-          </section>
-
-          <section className="card">
-            <div className="card-header">
-              <h2 className="card-title">
-                Locations ({(state.locations || []).length})
-              </h2>
-            </div>
-            <div className="table-wrap">
+        <section className="card">
+          <div className="card-header">
+            <h2 className="card-title">
+              Routes ({(state.locations || []).length})
+            </h2>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => {
+                setLocationName("");
+                setLocationCode("");
+                setAddLocationModalOpen(true);
+              }}
+            >
+              <MapPinPlus size={14} /> Add Route
+            </button>
+          </div>
+          <div className="table-wrap">
               {(state.locations || []).length === 0 ? (
                 <div className="empty-state">
                   <MapPin size={26} opacity={0.4} />
@@ -934,83 +845,29 @@ export default function TicketsPage() {
                   </tbody>
                 </table>
               )}
-            </div>
-          </section>
-        </div>
+          </div>
+        </section>
       )}
 
       {/* TAB 4: STAFF DIRECTORY */}
       {activeTab === "staff" && (
-        <div className="two-col-grid">
-          <section className="card">
-            <div className="card-header">
-              <div className="card-title-group">
-                <div className="card-icon-badge">
-                  <UserPlus size={17} />
-                </div>
-                <h2 className="card-title">Add Staff</h2>
-              </div>
-            </div>
-            <div className="card-body">
-              <form onSubmit={handleAddStaffSubmit} className="stack-14">
-                <div className="field">
-                  <label className="field-label" htmlFor="stf-name">
-                    <span>
-                      Full Name <span className="field-req">*</span>
-                    </span>
-                  </label>
-                  <input
-                    id="stf-name"
-                    type="text"
-                    className="input"
-                    placeholder="Full name"
-                    value={staffName}
-                    onChange={(e) => setStaffName(e.target.value)}
-                    required
-                  />
-                </div>
-                <div className="form-grid-2">
-                  <div className="field">
-                    <label className="field-label" htmlFor="stf-desig">
-                      <span>Role</span>
-                    </label>
-                    <input
-                      id="stf-desig"
-                      type="text"
-                      className="input"
-                      placeholder="Booking Staff"
-                      value={staffDesignation}
-                      onChange={(e) => setStaffDesignation(e.target.value)}
-                    />
-                  </div>
-                  <div className="field">
-                    <label className="field-label" htmlFor="stf-phone">
-                      <span>Phone</span>
-                    </label>
-                    <input
-                      id="stf-phone"
-                      type="tel"
-                      className="input mono"
-                      placeholder="98XXXXXXXX"
-                      value={staffPhone}
-                      onChange={(e) => setStaffPhone(e.target.value)}
-                    />
-                  </div>
-                </div>
-                <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                  <button type="submit" id="add-staff-submit-btn" className="btn btn-primary btn-sm" disabled={isSaving}>
-                    <UserPlus size={14} /> Add Staff
-                  </button>
-                </div>
-              </form>
-            </div>
-          </section>
-
-          <section className="card">
-            <div className="card-header">
-              <h2 className="card-title">Staff ({state.staff.length})</h2>
-            </div>
-            <div className="table-wrap">
+        <section className="card">
+          <div className="card-header">
+            <h2 className="card-title">Staff ({state.staff.length})</h2>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => {
+                setStaffName("");
+                setStaffDesignation("Booking Staff");
+                setStaffPhone("");
+                setAddStaffModalOpen(true);
+              }}
+            >
+              <UserPlus size={14} /> Add Staff
+            </button>
+          </div>
+          <div className="table-wrap">
               {state.staff.length === 0 ? (
                 <div className="empty-state">
                   <Users size={26} opacity={0.4} />
@@ -1066,9 +923,8 @@ export default function TicketsPage() {
                   </tbody>
                 </table>
               )}
-            </div>
-          </section>
-        </div>
+          </div>
+        </section>
       )}
 
       {/* Refund Processing Modal */}
@@ -1214,19 +1070,37 @@ export default function TicketsPage() {
         </div>
       )}
 
-      {/* Edit Ticket Modal */}
-      {editingTicket && activeTab !== "entry" && (
+      {/* New / Edit Ticket Popup Modal (full-screen on mobile, wide popup on desktop) */}
+      {(entryModalOpen || editingTicket) && (
         <div
           className="modal-overlay"
-          onClick={(e) => e.target === e.currentTarget && setEditingTicket(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-label={editingTicket ? `Edit Ticket #${editingTicket.ticketNumber}` : "New Ticket"}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setEntryModalOpen(false);
+              setEditingTicket(null);
+            }
+          }}
         >
-          <div className="modal-card wide">
+          <div className="modal-card wide" style={{ maxWidth: 1040 }}>
             <div className="modal-header">
-              <h2 className="card-title">Edit Ticket — #{editingTicket.ticketNumber}</h2>
+              <div className="card-title-group">
+                <div className="card-icon-badge">
+                  <TicketIcon size={17} />
+                </div>
+                <h2 className="card-title">
+                  {editingTicket ? `Edit #${editingTicket.ticketNumber}` : "New Ticket"}
+                </h2>
+              </div>
               <button
                 type="button"
                 className="icon-btn"
-                onClick={() => setEditingTicket(null)}
+                onClick={() => {
+                  setEntryModalOpen(false);
+                  setEditingTicket(null);
+                }}
                 aria-label="Close"
               >
                 <X size={16} />
@@ -1235,10 +1109,197 @@ export default function TicketsPage() {
             <div className="modal-body">
               <TicketForm
                 editingTicket={editingTicket}
-                onSuccess={() => setEditingTicket(null)}
-                onCancelEdit={() => setEditingTicket(null)}
+                onSuccess={(_ticket, keepOpen) => {
+                  setEditingTicket(null);
+                  if (!keepOpen) {
+                    setEntryModalOpen(false);
+                    setActiveTab("list");
+                  }
+                }}
+                onCancelEdit={() => {
+                  setEntryModalOpen(false);
+                  setEditingTicket(null);
+                }}
               />
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Add Route Modal (full-screen on mobile) */}
+      {addLocationModalOpen && (
+        <div
+          className="modal-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Add Route"
+          onClick={(e) => e.target === e.currentTarget && setAddLocationModalOpen(false)}
+        >
+          <div className="modal-card" style={{ maxWidth: 480 }}>
+            <div className="modal-header">
+              <div className="card-title-group">
+                <div className="card-icon-badge">
+                  <MapPinPlus size={17} />
+                </div>
+                <h2 className="card-title">Add Route</h2>
+              </div>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setAddLocationModalOpen(false)}
+                aria-label="Close"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <form onSubmit={handleAddLocationSubmit}>
+              <div className="modal-body stack-14">
+                <div className="form-grid-2">
+                  <div className="field">
+                    <label className="field-label" htmlFor="loc-name">
+                      <span>
+                        City / Location <span className="field-req">*</span>
+                      </span>
+                    </label>
+                    <input
+                      id="loc-name"
+                      type="text"
+                      className="input"
+                      placeholder="City name"
+                      value={locationName}
+                      onChange={(e) => setLocationName(e.target.value)}
+                      required
+                    />
+                  </div>
+                  <div className="field">
+                    <label className="field-label" htmlFor="loc-code">
+                      <span>Code</span>
+                    </label>
+                    <input
+                      id="loc-code"
+                      type="text"
+                      maxLength={10}
+                      className="input mono"
+                      placeholder="Optional"
+                      value={locationCode}
+                      onChange={(e) => setLocationCode(e.target.value.toUpperCase())}
+                    />
+                  </div>
+                </div>
+              </div>
+              <div className="modal-footer">
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setAddLocationModalOpen(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  id="add-location-submit-btn"
+                  className="btn btn-primary"
+                  disabled={isSaving}
+                >
+                  <MapPinPlus size={14} /> Add Route
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Add Staff Modal (full-screen on mobile) */}
+      {addStaffModalOpen && (
+        <div
+          className="modal-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Add Staff"
+          onClick={(e) => e.target === e.currentTarget && setAddStaffModalOpen(false)}
+        >
+          <div className="modal-card" style={{ maxWidth: 500 }}>
+            <div className="modal-header">
+              <div className="card-title-group">
+                <div className="card-icon-badge">
+                  <UserPlus size={17} />
+                </div>
+                <h2 className="card-title">Add Staff</h2>
+              </div>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setAddStaffModalOpen(false)}
+                aria-label="Close"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <form onSubmit={handleAddStaffSubmit}>
+              <div className="modal-body stack-14">
+                <div className="field">
+                  <label className="field-label" htmlFor="stf-name">
+                    <span>
+                      Full Name <span className="field-req">*</span>
+                    </span>
+                  </label>
+                  <input
+                    id="stf-name"
+                    type="text"
+                    className="input"
+                    placeholder="Full name"
+                    value={staffName}
+                    onChange={(e) => setStaffName(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="form-grid-2">
+                  <div className="field">
+                    <label className="field-label" htmlFor="stf-desig">
+                      <span>Role</span>
+                    </label>
+                    <input
+                      id="stf-desig"
+                      type="text"
+                      className="input"
+                      placeholder="Booking Staff"
+                      value={staffDesignation}
+                      onChange={(e) => setStaffDesignation(e.target.value)}
+                    />
+                  </div>
+                  <div className="field">
+                    <label className="field-label" htmlFor="stf-phone">
+                      <span>Phone</span>
+                    </label>
+                    <input
+                      id="stf-phone"
+                      type="tel"
+                      className="input mono"
+                      placeholder="98XXXXXXXX"
+                      value={staffPhone}
+                      onChange={(e) => setStaffPhone(e.target.value)}
+                    />
+                  </div>
+                </div>
+              </div>
+              <div className="modal-footer">
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setAddStaffModalOpen(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  id="add-staff-submit-btn"
+                  className="btn btn-primary"
+                  disabled={isSaving}
+                >
+                  <UserPlus size={14} /> Add Staff
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
