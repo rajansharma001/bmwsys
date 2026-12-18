@@ -109,6 +109,23 @@ export default function VehicleShell({ children }: { children: React.ReactNode }
   const [searchModalOpen, setSearchModalOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const userMenuRef = useRef<HTMLDivElement>(null);
+  const notifRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!userMenuOpen && !notifOpen) return;
+    const handleOutside = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (userMenuOpen && userMenuRef.current && !userMenuRef.current.contains(target)) {
+        setUserMenuOpen(false);
+      }
+      if (notifOpen && notifRef.current && !notifRef.current.contains(target)) {
+        setNotifOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", handleOutside);
+    return () => document.removeEventListener("pointerdown", handleOutside);
+  }, [userMenuOpen, notifOpen]);
 
   const [pwModalOpen, setPwModalOpen] = useState(false);
   const [curPw, setCurPw] = useState("");
@@ -423,7 +440,7 @@ export default function VehicleShell({ children }: { children: React.ReactNode }
             </button>
 
             {/* Alerts Popover */}
-            <div className="popover-wrap">
+            <div ref={notifRef} className="popover-wrap">
               <button
                 type="button"
                 id="vms-notifications-btn"
@@ -543,7 +560,7 @@ export default function VehicleShell({ children }: { children: React.ReactNode }
             </div>
 
             {/* Admin Account Popover */}
-            <div className="popover-wrap">
+            <div ref={userMenuRef} className="popover-wrap">
               <button
                 type="button"
                 id="vms-account-menu-btn"

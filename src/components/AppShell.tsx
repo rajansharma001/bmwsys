@@ -111,6 +111,23 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [coPhone, setCoPhone] = useState("");
   const [coPan, setCoPan] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const userMenuRef = useRef<HTMLDivElement>(null);
+  const notifRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!userMenuOpen && !notifOpen) return;
+    const handleOutside = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (userMenuOpen && userMenuRef.current && !userMenuRef.current.contains(target)) {
+        setUserMenuOpen(false);
+      }
+      if (notifOpen && notifRef.current && !notifRef.current.contains(target)) {
+        setNotifOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", handleOutside);
+    return () => document.removeEventListener("pointerdown", handleOutside);
+  }, [userMenuOpen, notifOpen]);
 
   const openSettingsModal = () => {
     setCoName(state.settings.companyName || "");
@@ -497,7 +514,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             />
 
             {/* Alerts */}
-            <div className="popover-wrap">
+            <div ref={notifRef} className="popover-wrap">
               <button
                 type="button"
                 id="notifications-btn"
@@ -602,7 +619,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             </div>
 
             {/* Single Admin Account Menu */}
-            <div className="popover-wrap">
+            <div ref={userMenuRef} className="popover-wrap">
               <button
                 type="button"
                 id="account-menu-btn"
