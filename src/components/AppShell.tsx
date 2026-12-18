@@ -672,10 +672,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           {isLoading ? (
             <div className="card" style={{ padding: "48px 24px", textAlign: "center" }}>
               <div style={{ fontWeight: 700, color: "var(--brand-navy)", fontSize: 15 }}>
-                Loading ledger from MongoDB...
-              </div>
-              <div style={{ fontSize: 12.5, color: "var(--text-muted)", marginTop: 4 }}>
-                Verifying session &amp; syncing tickets, Muktinath Bank, and daily cash balances
+                Loading...
               </div>
             </div>
           ) : (

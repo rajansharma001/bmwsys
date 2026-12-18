@@ -555,7 +555,7 @@ export default function TicketForm({
 
       {/* SECTION 1: PASSENGER & ROUTE */}
       <div className="form-section">
-        <div className={compact ? "form-grid-2" : "form-grid-4"}>
+        <div className={`${compact ? "form-grid-2" : "form-grid-4"} ticket-grid-2-mobile`}>
           <div className="field">
             <label className="field-label" htmlFor="tkt-name">
               <span>
@@ -666,7 +666,7 @@ export default function TicketForm({
           </div>
         </div>
 
-        <div className="form-grid-3" style={{ marginTop: 12 }}>
+        <div className="form-grid-3 ticket-grid-2-mobile" style={{ marginTop: 10 }}>
           <LocationSelect
             id="tkt-from"
             label="From"
@@ -684,7 +684,7 @@ export default function TicketForm({
             onSwap={handleSwapRoute}
           />
 
-          <div className="field">
+          <div className="field ticket-span-full-mobile">
             <label className="field-label" htmlFor="tkt-rate">
               <span>
                 Fare (Rs.) <span className="field-req">*</span>
@@ -964,6 +964,7 @@ export default function TicketForm({
 
       {/* Compact Live Ledger Impact + Actions */}
       <div
+        className="ticket-form-actions-bar"
         style={{
           display: "flex",
           alignItems: "center",
@@ -1003,7 +1004,7 @@ export default function TicketForm({
           )}
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        <div className="ticket-form-actions-btns" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <button
             type="button"
             className="btn btn-secondary btn-sm"

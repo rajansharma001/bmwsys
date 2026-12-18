@@ -525,13 +525,7 @@ export default function TicketsPage() {
           </div>
 
           {/* Filter Controls */}
-          <div
-            style={{
-              padding: "14px 22px",
-              borderBottom: "1px solid var(--border-light)",
-              background: "var(--bg-subtle)",
-            }}
-          >
+          <div className="filter-strip">
             <div className="filter-bar">
               <div className="search-input-wrap">
                 <Search size={15} className="search-input-icon" />
@@ -653,13 +647,13 @@ export default function TicketsPage() {
                       Ticket No. {sortBy === "ticket" ? (sortDir === "asc" ? "↑" : "↓") : ""}
                     </th>
                     <th>Passenger</th>
-                    <th>Route</th>
-                    <th style={{ cursor: "pointer" }} onClick={() => toggleSort("date")}>
+                    <th className="hide-mobile">Route</th>
+                    <th className="hide-mobile" style={{ cursor: "pointer" }} onClick={() => toggleSort("date")}>
                       Date {sortBy === "date" ? (sortDir === "asc" ? "↑" : "↓") : ""}
                     </th>
-                    <th>Staff</th>
+                    <th className="hide-mobile">Staff</th>
                     <th>Status</th>
-                    <th>Method</th>
+                    <th className="hide-mobile">Method</th>
                     <th className="num" style={{ cursor: "pointer" }} onClick={() => toggleSort("rate")}>
                       Fare {sortBy === "rate" ? (sortDir === "asc" ? "↑" : "↓") : ""}
                     </th>
@@ -682,19 +676,22 @@ export default function TicketsPage() {
                         </td>
                         <td>
                           <div style={{ fontWeight: 600 }}>{t.customerName}</div>
-                          <div className="mono" style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
+                          <div className="mono" style={{ fontSize: 11, color: "var(--text-muted)" }}>
                             {t.contactNumber || "—"}
+                          </div>
+                          <div className="show-mobile" style={{ fontSize: 10.5, color: "var(--text-secondary)", fontWeight: 600 }}>
+                            {formatRoute(t.fromLocation, t.toLocation)}
                           </div>
                         </td>
                         <td
-                          className="mono"
+                          className="mono hide-mobile"
                           style={{ fontWeight: 600, whiteSpace: "nowrap" }}
                           title={`${t.fromLocation} – ${t.toLocation}`}
                         >
                           {formatRoute(t.fromLocation, t.toLocation)}
                         </td>
-                        <td style={{ whiteSpace: "nowrap" }}>{formatDisplayDate(t.dateOfBooking)}</td>
-                        <td>
+                        <td className="hide-mobile" style={{ whiteSpace: "nowrap" }}>{formatDisplayDate(t.dateOfBooking)}</td>
+                        <td className="hide-mobile">
                           <div style={{ fontSize: 12 }}>
                             <span style={{ color: "var(--text-muted)" }}>Booked:</span>{" "}
                             <strong className="mono" title={t.whoBooked}>
@@ -739,7 +736,7 @@ export default function TicketsPage() {
                             </div>
                           )}
                         </td>
-                        <td>
+                        <td className="hide-mobile">
                           <span className="badge badge-neutral">
                             {t.paymentMethod === "None" ? "—" : t.paymentMethod}
                           </span>
