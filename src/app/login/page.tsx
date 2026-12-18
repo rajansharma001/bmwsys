@@ -17,11 +17,11 @@ export default async function LoginPage({
     typeof params.email === "string" && params.email.trim().length > 0
       ? params.email.trim()
       : "";
-  const rawNext = typeof params.next === "string" ? params.next : "/";
+  const rawNext = typeof params.next === "string" ? params.next : "/select";
   const nextPath =
     rawNext.startsWith("/") && !rawNext.startsWith("//") && rawNext !== "/login"
       ? rawNext
-      : "/";
+      : "/select";
 
   return (
     <LoginClient

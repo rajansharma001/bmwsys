@@ -72,13 +72,13 @@ export async function proxy(request: NextRequest) {
   const cookieToken = request.cookies.get(SESSION_COOKIE_NAME)?.value;
   const user = cookieToken ? await verifySessionToken(cookieToken) : null;
 
-  // Redirect already-authenticated users away from /login
+  // Redirect already-authenticated users away from /login to workspace selector
   if (pathname === "/login") {
     if (user) {
-      const homeUrl = request.nextUrl.clone();
-      homeUrl.pathname = "/";
-      homeUrl.search = "";
-      return NextResponse.redirect(homeUrl);
+      const selectUrl = request.nextUrl.clone();
+      selectUrl.pathname = "/select";
+      selectUrl.search = "";
+      return NextResponse.redirect(selectUrl);
     }
     return NextResponse.next();
   }

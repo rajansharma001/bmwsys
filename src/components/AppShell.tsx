@@ -14,7 +14,6 @@ import {
   CheckCircle2,
   ChevronDown,
   CreditCard,
-  Database,
   Info,
   KeyRound,
   Landmark,
@@ -166,6 +165,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   const isAuthPage = pathname === "/login";
+  const isStandaloneRoute = pathname.startsWith("/vehicle") || pathname === "/select";
   const todayCash = getDailyCashSummary(selectedDate);
 
   const closeSearchModal = () => {
@@ -174,7 +174,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   useEffect(() => {
-    if (isAuthPage) return;
+    if (isAuthPage || isStandaloneRoute) return;
     const handleKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
@@ -188,7 +188,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [isAuthPage, setSearchModalOpen]);
+  }, [isAuthPage, isStandaloneRoute, setSearchModalOpen]);
 
   useEffect(() => {
     if (searchModalOpen) {
@@ -270,6 +270,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       ))}
     </div>
   );
+
+  // Vehicle Management System & Post-Login Workspace Selector render their own isolated shells
+  if (isStandaloneRoute) {
+    return <>{children}</>;
+  }
 
   // Render bare login page with toast alert stack
   if (isAuthPage) {
@@ -401,12 +406,15 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </nav>
 
         <div className="sidebar-footer">
-          <div className="sidebar-demo-pill">
-            <div className="sidebar-demo-title">
-              <Database size={13} color="#4ade80" />
-              MongoDB Live
-            </div>
-          </div>
+          <Link
+            href="/select"
+            className="workspace-switch-btn"
+            title="Switch Workspace"
+            onClick={() => setMobileOpen(false)}
+          >
+            <ArrowLeftRight size={14} />
+            <span>Switch Workspace</span>
+          </Link>
         </div>
       </aside>
 

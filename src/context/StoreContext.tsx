@@ -379,7 +379,7 @@ export function StoreProvider({
   }, []);
 
   useEffect(() => {
-    if (pathname === "/login") return;
+    if (pathname === "/login" || pathname === "/select" || pathname.startsWith("/vehicle")) return;
     if (!initialUser) return;
     const id = setTimeout(() => {
       void refreshData();

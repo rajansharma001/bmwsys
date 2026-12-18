@@ -34,7 +34,7 @@ export async function POST(request: NextRequest) {
 
   let rawEmail = "";
   let rawPassword = "";
-  let rawNext = "/";
+  let rawNext = "/select";
 
   try {
     await ensureSeeded();
@@ -43,18 +43,18 @@ export async function POST(request: NextRequest) {
       const body = await request.json().catch(() => null);
       rawEmail = typeof body?.email === "string" ? body.email.trim() : "";
       rawPassword = typeof body?.password === "string" ? body.password : "";
-      rawNext = typeof body?.next === "string" ? body.next : "/";
+      rawNext = typeof body?.next === "string" ? body.next : "/select";
     } else {
       const formData = await request.formData();
       rawEmail = String(formData.get("email") ?? "").trim();
       rawPassword = String(formData.get("password") ?? "");
-      rawNext = String(formData.get("next") ?? "/");
+      rawNext = String(formData.get("next") ?? "/select");
     }
 
     const safeNext =
       rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//") && rawNext !== "/login"
         ? rawNext
-        : "/";
+        : "/select";
 
     if (!rawEmail) {
       const msg = "Please enter your administrator email address.";

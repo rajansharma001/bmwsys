@@ -140,7 +140,7 @@ export default function LoginClient({
       pushToast({ type: "success", title: "Signed In", description: successMsg });
 
       await refreshData();
-      router.replace(nextPath || "/");
+      router.replace(nextPath || "/select");
     } catch {
       const msg = "Could not connect to the backend server. Please try again.";
       setAlert({ type: "error", title: "Connection Error", message: msg });

@@ -1,0 +1,183 @@
+/* Minimal Workspace Selector (/select) — Light & Dark */
+
+.ws-shell {
+  min-height: 100vh;
+  background: var(--bg-canvas);
+  display: flex;
+  flex-direction: column;
+}
+
+.ws-topbar {
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-light);
+  padding: 12px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.ws-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ws-brand-logo {
+  width: 44px;
+  height: 34px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #ffffff;
+  border: 1px solid var(--border-light);
+  padding: 2px;
+  flex-shrink: 0;
+}
+
+.ws-brand-name {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--brand-navy);
+}
+
+.ws-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ws-main {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 20px 56px;
+}
+
+.ws-container {
+  max-width: 640px;
+  width: 100%;
+  margin: 0 auto;
+  text-align: center;
+}
+
+.ws-title {
+  margin: 0 0 28px;
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--brand-navy);
+  letter-spacing: -0.02em;
+}
+
+.ws-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.ws-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-light);
+  border-radius: 18px;
+  padding: 36px 24px 28px;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+  cursor: pointer;
+}
+
+.ws-card:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--shadow-md);
+}
+
+.ws-card.ticket:hover {
+  border-color: var(--brand-primary);
+}
+
+.ws-card.vehicle:hover {
+  border-color: #108550;
+}
+
+.ws-card-icon {
+  width: 64px;
+  height: 64px;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+}
+
+.ws-card-icon.ticket {
+  background: linear-gradient(135deg, #1a63e0 0%, #0f3a8a 100%);
+  box-shadow: 0 8px 20px rgba(26, 99, 224, 0.25);
+}
+
+.ws-card-icon.vehicle {
+  background: linear-gradient(135deg, #108550 0%, #0b5d3b 100%);
+  box-shadow: 0 8px 20px rgba(16, 133, 80, 0.25);
+}
+
+.ws-card-title {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--brand-navy);
+  letter-spacing: -0.02em;
+}
+
+.ws-card-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  margin-top: 4px;
+}
+
+.ws-card.ticket .ws-card-cta {
+  color: var(--brand-primary);
+}
+
+.ws-card.vehicle .ws-card-cta {
+  color: var(--green-text);
+}
+
+.ws-card-arrow {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.15s ease;
+}
+
+.ws-card.ticket .ws-card-arrow {
+  background: var(--brand-primary-soft);
+}
+
+.ws-card.vehicle .ws-card-arrow {
+  background: var(--green-bg);
+}
+
+.ws-card:hover .ws-card-arrow {
+  transform: translateX(3px);
+}
+
+@media (max-width: 560px) {
+  .ws-topbar {
+    padding: 12px 16px;
+  }
+  .ws-grid {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .ws-card {
+    padding: 28px 20px 24px;
+  }
+}
