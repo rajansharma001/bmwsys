@@ -58,8 +58,8 @@
 
   --sidebar-width: 256px;
   --topbar-height: 68px;
-  --font-sans: var(--font-jakarta), "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-mono: var(--font-jetbrains), "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-sans: var(--font-inter), "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: var(--font-inter), "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
 *,
@@ -83,6 +83,7 @@ body {
   background-color: var(--bg-canvas);
   color: var(--text-primary);
   font-family: var(--font-sans);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   font-size: 1rem;
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
@@ -2170,12 +2171,69 @@ textarea {
 }
 
 @media (max-width: 640px) {
-  /* Prevent iOS Safari auto-zoom on form inputs */
+  /* Match Vehicle compact mobile form, input, label, and button sizing everywhere */
   .input,
   .select,
+  .textarea,
+  .bs-date-trigger {
+    font-size: 13px;
+    min-height: 36px;
+    padding: 6px 10px;
+    border-radius: 8px;
+  }
   .textarea {
-    font-size: 16px;
-    min-height: 44px;
+    min-height: 76px;
+  }
+  .input-prefix {
+    left: 9px;
+    font-size: 12px;
+  }
+  .input-prefix-wrap .input {
+    padding-left: 32px;
+  }
+  .search-input-wrap .input {
+    padding-left: 30px;
+  }
+  .search-input-icon {
+    left: 9px;
+    width: 14px;
+    height: 14px;
+  }
+  .field {
+    gap: 3px;
+  }
+  .field-label {
+    font-size: 11.5px;
+  }
+  .field-helper {
+    font-size: 10.5px;
+  }
+  .stack-20 {
+    gap: 12px;
+  }
+  .stack-16 {
+    gap: 11px;
+  }
+  .stack-14 {
+    gap: 10px;
+  }
+  .btn {
+    padding: 8px 12px;
+    font-size: 12.5px;
+    border-radius: 8px;
+    gap: 5px;
+  }
+  .btn-sm {
+    padding: 5px 9px;
+    font-size: 12px;
+    min-height: 30px;
+    border-radius: 7px;
+  }
+  .btn-xs {
+    padding: 3px 7px;
+    font-size: 11px;
+    min-height: 26px;
+    border-radius: 6px;
   }
 
   .topbar {
@@ -2246,21 +2304,47 @@ textarea {
   }
 
   .form-grid-2,
+  .form-grid-3,
   .form-grid-4 {
     grid-template-columns: 1fr;
-  }
-  .form-section {
-    padding: 13px 14px;
-  }
-  .card-header {
-    padding: 14px 16px;
     gap: 10px;
   }
+  .form-section {
+    padding: 10px 12px;
+    border-radius: 10px;
+  }
+  .form-section-title {
+    font-size: 11px;
+    margin-bottom: 8px;
+  }
+  .optional-toggle-btn {
+    padding: 7px 10px;
+    font-size: 12px;
+  }
+  .card {
+    border-radius: 11px;
+  }
+  .card-header {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+  .card-icon-badge {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+  }
+  .card-icon-badge svg {
+    width: 14px;
+    height: 14px;
+  }
   .card-body {
-    padding: 15px 16px;
+    padding: 12px;
   }
   .card-title {
-    font-size: 15px;
+    font-size: 13.5px;
+  }
+  .card-subtitle {
+    font-size: 11px;
   }
 
   /* Horizontal swipeable tabs bar on phones */
@@ -2289,24 +2373,43 @@ textarea {
   }
   .segmented-btn {
     flex: 1 1 calc(50% - 4px);
-    min-height: 40px;
-    padding: 8px 10px;
-    font-size: 12.5px;
+    min-height: 32px;
+    padding: 5px 8px;
+    font-size: 12px;
   }
 
-  /* Full-width filter bar controls on phones */
+  /* Compact 2-column filter bar grid on phones (matches Vehicle) */
   .filter-bar {
-    flex-direction: column;
-    align-items: stretch;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
     width: 100%;
+  }
+  .filter-bar .search-input-wrap {
+    grid-column: 1 / -1;
   }
   .filter-bar > *,
   .filter-bar .search-input-wrap,
   .filter-bar .select,
-  .filter-bar .input {
+  .filter-bar .input,
+  .filter-bar .bs-date-wrap,
+  .filter-bar .bs-date-trigger {
     width: 100% !important;
     min-width: 0 !important;
     max-width: 100% !important;
+    min-height: 32px !important;
+    height: 32px !important;
+    font-size: 12px !important;
+    padding: 4px 8px !important;
+    border-radius: 7px;
+  }
+  .filter-bar .search-input-wrap,
+  .filter-bar .bs-date-wrap {
+    padding: 0 !important;
+    border-radius: 0;
+  }
+  .filter-bar .search-input-wrap .input {
+    padding-left: 28px !important;
   }
 
   .page-actions {

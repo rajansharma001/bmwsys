@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
+import { Inter } from "next/font/google";
 import "./globals.css";
 import { StoreProvider } from "@/context/StoreContext";
 import AppShell from "@/components/AppShell";
@@ -9,17 +9,10 @@ import { StoreState } from "@/types";
 
 export const dynamic = "force-dynamic";
 
-const jakarta = Plus_Jakarta_Sans({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
-  variable: "--font-jakarta",
-  display: "swap",
-});
-
-const jetbrains = JetBrains_Mono({
+const inter = Inter({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
-  variable: "--font-jetbrains",
+  variable: "--font-inter",
   display: "swap",
 });
 
@@ -61,7 +54,7 @@ export default async function RootLayout({
   const initialDate = new Date().toISOString().slice(0, 10);
 
   return (
-    <html lang="en" className={`${jakarta.variable} ${jetbrains.variable}`}>
+    <html lang="en" className={inter.variable}>
       <body>
         <StoreProvider
           initialUser={initialUser}

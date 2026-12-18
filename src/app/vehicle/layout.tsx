@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
 import "./vehicle.css";
 import { getSessionUser } from "@/lib/auth";
 import { loadVehicleBootstrapState } from "@/lib/vehicle/bootstrap";
@@ -8,13 +7,6 @@ import VehicleShell from "@/components/vehicle/VehicleShell";
 import { VehicleStoreState } from "@/types/vehicle";
 
 export const dynamic = "force-dynamic";
-
-const inter = Inter({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-inter",
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   title: "Vehicle Management System (VMS) — Fleet Operations & P&L",
@@ -42,14 +34,12 @@ export default async function VehicleLayout({
   const initialDate = new Date().toISOString().slice(0, 10);
 
   return (
-    <div className={inter.variable}>
-      <VehicleProvider
-        initialUser={initialUser}
-        initialState={initialState}
-        initialDate={initialDate}
-      >
-        <VehicleShell>{children}</VehicleShell>
-      </VehicleProvider>
-    </div>
+    <VehicleProvider
+      initialUser={initialUser}
+      initialState={initialState}
+      initialDate={initialDate}
+    >
+      <VehicleShell>{children}</VehicleShell>
+    </VehicleProvider>
   );
 }
