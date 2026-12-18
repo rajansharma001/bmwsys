@@ -293,6 +293,19 @@
   color: var(--brand-navy);
 }
 
+.vms-summary-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 640px) {
+  .vms-summary-grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+}
+
 .vms-app .filter-bar {
   gap: 8px;
 }

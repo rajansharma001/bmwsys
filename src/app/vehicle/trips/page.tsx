@@ -602,7 +602,7 @@ export default function VehicleTripsPage() {
               <div className="vms-fullpage-body">
                 <div className="vms-fullpage-inner stack-16">
                   {/* 4-Tile Financial Summary */}
-                  <div className="form-grid-4" style={{ gap: 10 }}>
+                  <div className="vms-summary-grid-4">
                     <div className="dash-metric-tile">
                       <div className="dash-metric-label">Fare</div>
                       <div className="mono" style={{ fontSize: 15, fontWeight: 800, color: "var(--brand-navy)" }}>
